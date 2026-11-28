@@ -391,11 +391,6 @@
   function setReply(text) { hint.classList.add("reply"); hint.textContent = text; }
 
   /* Text fallback */
-  $("#typeToggle").addEventListener("click", () => {
-    const f = $("#typeForm");
-    f.hidden = !f.hidden;
-    if (!f.hidden) $("#typeField").focus();
-  });
   $("#typeForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const f = $("#typeField");
@@ -555,12 +550,18 @@
     const quote = "«" + text.replace(/^./, (c) => c.toUpperCase()) + "»";
     const cur = state.screen;
 
-    // 1) Emergency first
-    if (RX.help.test(s)) { reply(L("Зову на помощь.", "Көмекке шақырып жатырмын.")); return openHelp(0); }
+    // 0) An open confirmation: «да» / «нет» answer it
+    if (confirmOpen()) {
+      if (RX.yes.test(s)) return $("#confirmYes").click();
+      if (RX.no.test(s)) return $("#confirmNo").click();
+      return speak(L("Скажите «да» или «нет».", "«Иә» не «жоқ» деңіз."));
+    }
+
+    // 1) Emergency first (still asked once: an elderly user is afraid of a wrong call)
+    if (RX.help.test(s)) return askHelp(0);
     if (RX.call.test(s)) {
       const c = state.settings.contacts.findIndex((x) => contactRx(x).test(s));
-      reply(L("Звоню.", "Қоңырау шалып жатырмын."));
-      return openHelp(Math.max(0, c), true);
+      return askHelp(Math.max(0, c), true);
     }
 
     // 1b) City: «я в Астане» / «Астанадамын» switches the city; a request in the same phrase goes on
@@ -618,8 +619,8 @@
     }
     if (RX.thanks.test(s)) return reply(L("Пожалуйста! Обращайтесь.", "Оқасы жоқ! Кез келген уақытта айтыңыз."));
 
-    reply(L("Простите, я не поняла. Скажите иначе, например: «вызови такси домой». Или нажмите «Позвать на помощь».",
-            "Кешіріңіз, түсінбедім. Басқаша айтыңыз, мысалы: «үйге такси шақыр». Немесе «Көмекке шақыру» батырмасын басыңыз."));
+    reply(L("Простите, я не поняла. Скажите иначе, например: «вызови такси домой». Или нажмите «Помощь».",
+            "Кешіріңіз, түсінбедім. Басқаша айтыңыз, мысалы: «үйге такси шақыр». Немесе «Көмек» батырмасын басыңыз."));
     if (cur !== "home") render();
   }
 
@@ -731,7 +732,7 @@
           () => requestApproval(screen, labels, sum, onConfirm), true));
       else a.append(box("wait-box", L("Заказ больше лимита. Уменьшите его или позовите на помощь.", "Тапсырыс лимиттен асады. Азайтыңыз не көмекке шақырыңыз.")));
     } else {
-      a.append(btn("btn-main", labels.btn, onConfirm, true));
+      a.append(btn("btn-main", labels.btn, () => (labels.ask ? askConfirm(Object.assign({ kind: screen }, labels.ask), onConfirm) : onConfirm()), true));
     }
   }
 
@@ -1173,13 +1174,13 @@
      Screens
      ========================================================== */
   function renderHome() {
-    ["taxi", "food", "services"].forEach((k) => {
+    ["taxi", "food"].forEach((k) => {
       const on = state.settings.services[k];
       $(`.tile[data-go="${k}"]`).classList.toggle("is-off", !on);
       const lock = $(`[data-lock="${k}"]`);
       lock.hidden = on; lock.textContent = L("выкл.", "өшір.");
     });
-    $('.family-link[data-go="family"] .mini-av').textContent = first() ? first().av : "?";
+    $("#famAv").textContent = first() ? first().av : "?";
     $("#meAv").textContent = (userName().charAt(0) || "?").toUpperCase();
   }
 
@@ -1210,7 +1211,8 @@
       s.dest = k; s.quote = null; editors.taxi.close(); renderTaxi();
     });
     const to = chipTo(s.dest);
-    const label = { ru: "Такси: " + to.ru, kk: "Такси: " + to.kk, btn: L("Да, вызвать", "Иә, шақыру") };
+    const label = { ru: "Такси: " + to.ru, kk: "Такси: " + to.kk, btn: L("Вызвать такси", "Такси шақыру"),
+      ask: { ico: "taxi", title: L("Вызвать такси?", "Такси шақырайын ба?"), text: L(`${L(d.ru, d.kk).split(" — ")[0]} · около ${money(q.price)}`, `${L(d.ru, d.kk).split(" — ")[0]} · шамамен ${money(q.price)}`), yes: L("Да, вызвать", "Иә, шақыру") } };
     const doneText = {
       arrived: L("Серик подъехал: белая Camry, 777 AKA 01. Выходите не спеша", "Серік келді: ақ Camry, 777 AKA 01. Асықпай шығыңыз"),
       trip: L(`Едем ${to.ru}. Можно отдыхать`, `${s.dest === "custom" ? "Мекенжайға" : d.chip.kk} бара жатырмыз. Демала беріңіз`),
@@ -1275,7 +1277,8 @@
     });
     const total = keys.length ? foodSum() + DELIVERY : 0;
     $("#foodTotal").textContent = money(total);
-    const label = { ru: "Продукты", kk: "Азық-түлік", btn: L("Да, заказать", "Иә, тапсырыс беру") };
+    const label = { ru: "Продукты", kk: "Азық-түлік", btn: L("Заказать продукты", "Тапсырыс беру"),
+      ask: { ico: "food", title: L("Заказать продукты?", "Азық-түлікке тапсырыс берейін бе?"), text: L(`${keys.length} ${plural(keys.length, ["товар", "товара", "товаров"])} · ${money(total)} с доставкой`, `${keys.length} тауар · жеткізумен ${money(total)}`), yes: L("Да, заказать", "Иә, тапсырыс беру") } };
     if (!keys.length && s.status === "draft") { $('[data-actions="food"]').innerHTML = ""; $('[data-limit="food"]').textContent = ""; return; }
     actions("food", "food", total, label, () => {
       finishOrder("food", total, label);
@@ -1520,7 +1523,8 @@
     info.innerHTML = "";
     [[L("Когда", "Қашан"), L(k.when.ru, k.when.kk)], [L(k.priceLbl.ru, k.priceLbl.kk), money(k.price)]]
       .forEach(([a, b]) => info.append(el("div", "row", `<div class="row-txt"><small>${esc(a)}</small><b>${esc(b)}</b></div>`)));
-    const label = { ru: k.ru, kk: k.kk, btn: L("Да, вызвать мастера", "Иә, шеберді шақыру") };
+    const label = { ru: k.ru, kk: k.kk, btn: L("Вызвать мастера", "Шебер шақыру"),
+      ask: { ico: "services", title: L("Вызвать мастера?", "Шебер шақырайын ба?"), text: L(`${k.ru} · ${money(k.price)}`, `${k.kk} · ${money(k.price)}`), yes: L("Да, вызвать", "Иә, шақыру") } };
     actions("services", "services", k.price, label, () => {
       finishOrder("services", k.price, label);
       speak(L("Записала. Специалист позвонит перед приходом.", "Жаздым. Маман келер алдында қоңырау шалады."));
@@ -1772,17 +1776,114 @@
     if (state.screen === "family") renderFamily();
     if (lastFocus) lastFocus.focus();
   }
-  $$("#helpBtn, [data-help]").forEach((b) => b.addEventListener("click", () => openHelp(0)));
+  function askHelp(start, single) {
+    const c = state.settings.contacts[start] || first();
+    const who = c ? L(c.short.ru, c.short.kk) : L("оператору", "операторға");
+    askConfirm(single
+      ? { kind: "call", ico: "help", title: L(`Позвонить ${who}?`, `${who} қоңырау шалайын ба?`), text: c ? c.phone : "", yes: L("Да, позвонить", "Иә, қоңырау шалу") }
+      : { kind: "help", ico: "help", title: L("Позвать на помощь?", "Көмекке шақырайын ба?"),
+          text: L(`Сначала позвоню ${who}. Не ответит — следующему.`, `Алдымен ${who} қоңырау шаламын. Жауап бермесе — келесісіне.`), yes: L("Да, позвонить", "Иә, қоңырау шалу") },
+      () => openHelp(start, single));
+  }
+  $$("#helpBtn, [data-help]").forEach((b) => b.addEventListener("click", () => askHelp(0)));
   $("#helpNext").addEventListener("click", nextHelp);
   $("#helpClose").addEventListener("click", closeHelp);
-  $("#help103").addEventListener("click", () => {
+  $("#help103").addEventListener("click", () => askConfirm({ kind: "103", ico: "sos", title: L("Вызвать скорую 103?", "Жедел жәрдем 103 шақырайын ба?"),
+    text: L("Сообщу ваш адрес и предупрежу близких.", "Мекенжайыңызды айтып, жақындарыңызға хабарлаймын."), yes: L("Да, вызвать 103", "Иә, 103 шақыру") }, call103));
+  function call103() {
     clearTimeout(helpTimer);
     $("#helpTitle").textContent = L("Вызываем скорую 103", "Жедел жәрдем 103 шақырылуда");
     $("#helpText").textContent = L(`В рабочей версии — звонок 103 и SMS ${first().short.ru} с вашим адресом.`, `Жұмыс нұсқасында — 103-ке қоңырау және ${first().short.kk} мекенжайыңызбен SMS.`);
     speak($("#helpTitle").textContent);
-  });
+  }
   $("#helpOverlay").addEventListener("click", (e) => { if (e.target.id === "helpOverlay") closeHelp(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#helpOverlay").hidden) closeHelp(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (confirmOpen()) return closeConfirm(false);
+    if (!$("#menuOverlay").hidden) return closeMenu();
+    if (!$("#helpOverlay").hidden) closeHelp();
+  });
+
+  /* ==========================================================
+     Confirmation before a final action (taxi, order, master, calls, 103):
+     big «Да» / «Отмена», the question is also said aloud, «да» / «нет» by voice works too.
+     ========================================================== */
+  // Fixed spoken phrases (pre-recorded clips); the numbers stay on screen.
+  const ASK_SAY = {
+    taxi: ["Вызвать такси? Нажмите «Да, вызвать» или «Отмена».", "Такси шақырайын ба? «Иә, шақыру» не «Болдырмау» батырмасын басыңыз."],
+    food: ["Заказать продукты? Нажмите «Да, заказать» или «Отмена».", "Азық-түлікке тапсырыс берейін бе? «Иә, тапсырыс беру» не «Болдырмау» батырмасын басыңыз."],
+    services: ["Вызвать мастера? Нажмите «Да, вызвать» или «Отмена».", "Шебер шақырайын ба? «Иә, шақыру» не «Болдырмау» батырмасын басыңыз."],
+    help: ["Позвать на помощь? Нажмите «Да, позвонить» или «Отмена».", "Көмекке шақырайын ба? «Иә, қоңырау шалу» не «Болдырмау» батырмасын басыңыз."],
+    call: ["Позвонить близкому? Нажмите «Да, позвонить» или «Отмена».", "Жақыныңызға қоңырау шалайын ба? «Иә, қоңырау шалу» не «Болдырмау» батырмасын басыңыз."],
+    "103": ["Вызвать скорую помощь сто три? Нажмите «Да, вызвать» или «Отмена».", "Жедел жәрдем жүз үшті шақырайын ба? «Иә, шақыру» не «Болдырмау» батырмасын басыңыз."]
+  };
+  const ASK_ICO = {
+    taxi: '<svg viewBox="0 0 24 24"><path d="M5 15l1.6-5.2A2 2 0 0 1 8.5 8.4h7a2 2 0 0 1 1.9 1.4L19 15M4 15h16v2.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    food: '<svg viewBox="0 0 24 24"><path d="M4 7h16l-1.8 9.2a2 2 0 0 1-2 1.6H7.8a2 2 0 0 1-2-1.6zM9 7l1.5-3M15 7l-1.5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+    services: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5l4 4L9 19H5v-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    help: '<svg viewBox="0 0 24 24"><path d="M6.6 3.5l2.6 3.3-1.6 2.4a12 12 0 0 0 7.2 7.2l2.4-1.6 3.3 2.6-1.4 3a3 3 0 0 1-3 1.1A17 17 0 0 1 2.5 8a3 3 0 0 1 1.1-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    sos: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>'
+  };
+  let confirmCb = null, confirmFocus = null;
+  const confirmOpen = () => !$("#confirmOverlay").hidden;
+  function askConfirm(o, onYes) {
+    confirmFocus = document.activeElement;
+    confirmCb = onYes;
+    const ico = $("#confirmIco");
+    ico.className = "confirm-ico ci-" + (o.ico || o.kind); ico.innerHTML = ASK_ICO[o.ico] || ASK_ICO.help;
+    $("#confirmTitle").textContent = o.title;
+    $("#confirmText").textContent = o.text || "";
+    $("#confirmText").hidden = !o.text;
+    $("#confirmYes").textContent = o.yes;
+    $("#confirmOverlay").hidden = false;
+    $("#confirmOverlay").classList.toggle("is-sos", o.ico === "sos" || o.ico === "help");
+    $("#confirmNo").focus();          // focus on the safe button: Enter does not order by accident
+    const say = ASK_SAY[o.kind];
+    if (say) speak(L(say[0], say[1]));
+  }
+  function closeConfirm(yes) {
+    if (!confirmOpen()) return;
+    const cb = confirmCb;
+    confirmCb = null;
+    $("#confirmOverlay").hidden = true;
+    stopSpeech();
+    if (confirmFocus && document.contains(confirmFocus)) confirmFocus.focus();
+    if (yes && cb) cb();
+    else if (!yes) { if (state.screen === "home") setReply(L("Хорошо, отменила.", "Жарайды, тоқтаттым.")); else toast(L("Хорошо, отменила.", "Жарайды, тоқтаттым."), 2200); speak(L("Хорошо, отменила.", "Жарайды, тоқтаттым.")); }
+  }
+  $("#confirmYes").addEventListener("click", () => closeConfirm(true));
+  $("#confirmNo").addEventListener("click", () => closeConfirm(false));
+  $("#confirmOverlay").addEventListener("click", (e) => { if (e.target.id === "confirmOverlay") closeConfirm(false); });
+
+  /* ==========================================================
+     Corner menu: services, typing, «Мои данные», relative mode —
+     away from the main screen so they are not pressed by accident.
+     ========================================================== */
+  let menuFocus = null;
+  function openMenu() {
+    menuFocus = document.activeElement;
+    $("#menuOverlay").hidden = false;
+    $(".menu-item").focus();
+  }
+  function closeMenu() {
+    $("#menuOverlay").hidden = true;
+    if (menuFocus && document.contains(menuFocus)) menuFocus.focus();
+  }
+  $$("[data-menu]").forEach((b) => b.addEventListener("click", openMenu));
+  $("#menuClose").addEventListener("click", closeMenu);
+  $("#menuOverlay").addEventListener("click", (e) => { if (e.target.id === "menuOverlay") closeMenu(); });
+  $$("[data-menu-go]").forEach((b) => b.addEventListener("click", () => {
+    const to = b.dataset.menuGo;
+    $("#menuOverlay").hidden = true;
+    if (to === "type") {
+      go("home");
+      $("#typeForm").hidden = false;
+      setTimeout(() => $("#typeField").focus(), 60);
+      return;
+    }
+    if (to === "services") state.services.quote = null;
+    go(to);
+  }));
 
   /* ==========================================================
      Address fields with the real map: live suggestions (Nominatim, bounded to the city),
