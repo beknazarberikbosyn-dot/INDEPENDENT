@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Manrope:wght@500;600;700;800&family=Unbounded:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=202611281600" />
+  <link rel="stylesheet" href="styles.css?v=202611291200" />
 </head>
 <body>
   <!-- Desktop navigation (hidden on phones) -->
@@ -269,6 +269,11 @@
           <output id="limitVal"></output>
           <button type="button" class="step" data-step="5000" aria-label="+5000">+</button>
         </div>
+        <div class="limit-edit" id="reserveBox" hidden>
+          <button type="button" class="step" data-rstep="-1000" aria-label="−1000">−</button>
+          <output id="reserveVal"></output>
+          <button type="button" class="step" data-rstep="1000" aria-label="+1000">+</button>
+        </div>
 
         <h3 class="sec" data-i18n="fam.log">Запросы от Айгуль</h3>
         <div class="card list" id="famLog"></div>
@@ -463,13 +468,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="i18n.js?v=202611281600"></script>
-  <script src="art.js?v=202611281600"></script>
-  <script src="voice/manifest.js?v=202611281600"></script>
-  <script src="routes.js?v=202611281600"></script>
-  <script src="cities.js?v=202611281600"></script>
-  <script src="map.js?v=202611281600"></script>
-  <script src="geo.js?v=202611281600"></script>
-  <script src="app.js?v=202611281600"></script>
+  <script src="i18n.js?v=202611291200"></script>
+  <script src="art.js?v=202611291200"></script>
+  <script src="voice/manifest.js?v=202611291200"></script>
+  <script src="routes.js?v=202611291200"></script>
+  <script src="cities.js?v=202611291200"></script>
+  <script src="map.js?v=202611291200"></script>
+  <script src="geo.js?v=202611291200"></script>
+  <script src="app.js?v=202611291200"></script>
 </body>
 </html>

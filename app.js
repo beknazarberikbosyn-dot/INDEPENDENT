@@ -30,6 +30,7 @@
     services: { taxi: true, food: true, services: false },
     limit: 20000,
     spent: 12400,
+    reserve: 4000,          // part of the limit kept for emergency taxi rides (to the clinic)
     askOverLimit: true,
     seeOrders: false,
     city: "almaty"
@@ -631,14 +632,22 @@
      Limit + relative safety net
      ========================================================== */
   const left = () => Math.max(0, state.settings.limit - state.settings.spent);
-  function limitNote(screen, sum) {
+  // Everyday orders may not touch the reserve; an emergency ride (to the clinic) may.
+  const reserve = () => Math.min(Math.max(0, state.settings.reserve || 0), state.settings.limit);
+  const room = (urgent) => Math.max(0, left() - (urgent ? 0 : reserve()));
+  function limitNote(screen, sum, urgent) {
     const el = $(`[data-limit="${screen}"]`);
     if (!el) return false;
-    const over = sum > left();
+    const over = sum > room(urgent);
+    const r = money(reserve());
     el.classList.toggle("over", over);
     el.textContent = over
-      ? L(`Больше месячного лимита: осталось ${money(left())}`, `Айлық лимиттен асады: ${money(left())} қалды`)
-      : L(`В пределах месячного лимита ${money(state.settings.limit)}`, `${money(state.settings.limit)} айлық лимит шегінде`);
+      ? (urgent
+        ? L(`Больше остатка лимита (${money(left())}), но поездку к врачу не задержим: вызовем сразу и сообщим ${first().short.ru}`, `Лимит қалдығынан асады (${money(left())}), бірақ дәрігерге сапарды тоқтатпаймыз: бірден шақырамыз да ${first().short.kk} хабарлаймыз`)
+        : L(`Больше доступного (${money(room(false))}): заказ не пропадёт — ${first().short.ru} придёт запрос. Резерв ${r} оставлен на срочные поездки`, `Қолжетімдіден асады (${money(room(false))}): тапсырыс жоғалмайды — ${first().short.kk} сұрау барады. Шұғыл сапарларға ${r} қор қалды`))
+      : (urgent
+        ? L(`Срочная поездка: используем резерв. Лимит ${money(state.settings.limit)}`, `Шұғыл сапар: қорды пайдаланамыз. Лимит ${money(state.settings.limit)}`)
+        : L(`В пределах лимита. Резерв ${r} — на срочные поездки к врачу`, `Лимит шегінде. ${r} қор — дәрігерге шұғыл сапарларға`));
     return over;
   }
 
@@ -725,14 +734,22 @@
     }
     if (st === "done") { a.append(box("done-box", doneText)); if (extra) a.append(extra); return; }
     if (st === "pending") { a.append(box("wait-box", L(`Ждём подтверждения от ${first().name}…`, `${first().name} растауын күтудеміз…`))); return; }
-    const over = limitNote(screen, sum);
-    if (over) {
-      if (state.settings.askOverLimit)
-        a.append(btn("btn-main alt", L(`Отправить ${first().short.ru} на подтверждение`, `${first().short.kk} растауға жіберу`),
-          () => requestApproval(screen, labels, sum, onConfirm), true));
-      else a.append(box("wait-box", L("Заказ больше лимита. Уменьшите его или позовите на помощь.", "Тапсырыс лимиттен асады. Азайтыңыз не көмекке шақырыңыз.")));
+    const urgent = !!labels.urgent;
+    const over = limitNote(screen, sum, urgent);
+    const confirmThen = (fn) => () => (labels.ask ? askConfirm(Object.assign({ kind: screen }, labels.ask), fn) : fn());
+    if (over && urgent) {
+      // Emergency: never wait for anyone. Book now, tell the relative afterwards.
+      a.append(btn("btn-main", labels.btn, confirmThen(() => {
+        addLog({ kind: "urgent", ru: `Срочная поездка сверх лимита — ${money(sum)}`, kk: `Лимиттен асатын шұғыл сапар — ${money(sum)}`, status: "ok" });
+        toast(L(`${first().short.ru} отправлено уведомление`, `${first().short.kk} хабарлама жіберілді`), 3200);
+        onConfirm();
+      }), true));
+    } else if (over) {
+      // Over the limit: not blocked. A request goes to the relative; the reserve stays untouched.
+      a.append(btn("btn-main alt", L(`Отправить ${first().short.ru} на подтверждение`, `${first().short.kk} растауға жіберу`),
+        () => requestApproval(screen, labels, sum, onConfirm), true));
     } else {
-      a.append(btn("btn-main", labels.btn, () => (labels.ask ? askConfirm(Object.assign({ kind: screen }, labels.ask), onConfirm) : onConfirm()), true));
+      a.append(btn("btn-main", labels.btn, confirmThen(onConfirm), true));
     }
   }
 
@@ -1211,7 +1228,7 @@
       s.dest = k; s.quote = null; editors.taxi.close(); renderTaxi();
     });
     const to = chipTo(s.dest);
-    const label = { ru: "Такси: " + to.ru, kk: "Такси: " + to.kk, btn: L("Вызвать такси", "Такси шақыру"),
+    const label = { ru: "Такси: " + to.ru, kk: "Такси: " + to.kk, btn: L("Вызвать такси", "Такси шақыру"), urgent: s.dest === "clinic",
       ask: { ico: "taxi", title: L("Вызвать такси?", "Такси шақырайын ба?"), text: L(`${L(d.ru, d.kk).split(" — ")[0]} · около ${money(q.price)}`, `${L(d.ru, d.kk).split(" — ")[0]} · шамамен ${money(q.price)}`), yes: L("Да, вызвать", "Иә, шақыру") } };
     const doneText = {
       arrived: L("Серик подъехал: белая Camry, 777 AKA 01. Выходите не спеша", "Серік келді: ақ Camry, 777 AKA 01. Асықпай шығыңыз"),
@@ -1590,13 +1607,16 @@
 
     const sf = $("#famSafety");
     sf.innerHTML = "";
-    sf.append(toggleRow(L("Сверх лимита — ко мне на подтверждение", "Лимиттен асса — маған растауға"), L("Иначе такой заказ не оформится", "Әйтпесе тапсырыс берілмейді"), st.askOverLimit, (v) => { st.askOverLimit = v; save(); renderFamily(); }));
+    sf.append(el("div", "row", `<div class="row-txt"><b>${esc(L("Сверх лимита — запрос мне", "Лимиттен асса — маған сұрау"))}</b><small>${esc(L("Заказ не блокируется: вам приходит уведомление, и он ждёт вашего «Одобрить»", "Тапсырыс бұғатталмайды: сізге хабарлама келеді, «Мақұлдау» күтеді"))}</small></div><span class="log-ok">✓</span>`));
+    sf.append(el("div", "row", `<div class="row-txt"><b>${esc(L("Резерв на срочные поездки", "Шұғыл сапарларға қор"))}</b><small>${esc(L(`${money(reserve())} из лимита не тратятся на продукты и услуги, только на поездки к врачу`, `Лимиттен ${money(reserve())} азық-түлікке, қызметке жұмсалмайды — тек дәрігерге сапарға`))}</small></div><button type="button" class="pill-btn" id="reserveEdit">${esc(L("Изменить", "Өзгерту"))}</button>`));
+    $("#reserveEdit").addEventListener("click", () => { const b = $("#reserveBox"); b.hidden = !b.hidden; });
     sf.append(toggleRow(L(`Видеть заказы: ${userName()}`, `Тапсырыстарды көру: ${userName()}`), L(`Только если ${userName()} не против`, `Тек ${userName()} келіссе ғана`), st.seeOrders, (v) => { st.seeOrders = v; save(); renderFamily(); }));
     sf.append(el("div", "row", `<div class="row-txt"><b>${esc(L("«Позвать на помощь»", "«Көмекке шақыру»"))}</b><small>${esc(L("Звоним по порядку контактов, затем оператору и в 103", "Байланыстар ретімен, сосын операторға және 103-ке"))}</small></div>`));
 
     $("#famLimit").textContent = money(st.limit);
     $("#famSpent").textContent = L(`Потрачено ${money(st.spent)} · осталось ${money(left())}`, `Жұмсалды ${money(st.spent)} · қалды ${money(left())}`);
     $("#limitVal").textContent = money(st.limit);
+    $("#reserveVal").textContent = money(reserve());
 
     const lg = $("#famLog");
     lg.innerHTML = "";
@@ -1615,6 +1635,11 @@
   $$("[data-step]").forEach((b) => b.addEventListener("click", () => {
     const st = state.settings;
     st.limit = Math.min(100000, Math.max(5000, st.limit + +b.dataset.step));
+    save(); renderFamily();
+  }));
+  $$("[data-rstep]").forEach((b) => b.addEventListener("click", () => {
+    const st = state.settings;
+    st.reserve = Math.min(st.limit, Math.max(0, (st.reserve || 0) + +b.dataset.rstep));
     save(); renderFamily();
   }));
 
