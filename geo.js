@@ -260,6 +260,56 @@
     return { list, parsed: p, error };
   }
 
+
+  /* ---------------- places: «ближайшая аптека / стоматолог / ТЦ» ----------------
+     Nominatim search for a kind of place (OSM type words), first in a ~6 km box around `near`
+     (the user's home), then wider; sorted by straight-line distance. spec: { id, q:[terms], types:RegExp,
+     nameRx?:RegExp, name:{ru,kk}, wide? }. Cached 30 days per 1 km cell. */
+  async function places(spec, cityId, near, opts) {
+    opts = opts || {};
+    const C = city(cityId), b = C ? C.bounds : null;
+    near = ll(near);
+    const key = "p." + cityId + "." + lang + "." + spec.id + "." + near[0].toFixed(2) + "," + near[1].toFixed(2);
+    const hit = cget(key);
+    if (hit) return { list: hit, cached: true };
+    if (offline()) return { list: [], error: "offline" };
+    const clip = (bx) => !b ? bx : [[Math.max(bx[0][0], b[0][0]), Math.max(bx[0][1], b[0][1])], [Math.min(bx[1][0], b[1][0]), Math.min(bx[1][1], b[1][1])]];
+    const around = (dLat, dLng) => clip([[near[0] - dLat, near[1] - dLng], [near[0] + dLat, near[1] + dLng]]);
+    const boxes = spec.wide ? [b || around(0.3, 0.4)] : [around(0.055, 0.08), b || around(0.25, 0.35)];
+    const base = { format: "jsonv2", addressdetails: 1, extratags: 1, countrycodes: "kz", limit: 30, "accept-language": lang, bounded: 1 };
+    const out = [];
+    let error = null;
+    const ok = (r) => spec.types.test(r.type || "") || spec.types.test(r.category === "amenity" ? r.type || "" : "") || (spec.nameRx && spec.nameRx.test(r.name || ""));
+    loop:
+    for (const bx of boxes) {
+      for (const term of spec.q) {
+        const res = await nominatim("search", Object.assign({}, base, { viewbox: [bx[0][1], bx[1][0], bx[1][1], bx[0][0]].join(","), q: term }), opts.stale);
+        if (res.skipped) return { list: [], skipped: true };
+        if (res.error) { error = res.error; break loop; }
+        (res.data || []).filter(ok).forEach((r) => {
+          const a = r.address || {}, x = r.extratags || {};
+          if (spec.id === "station" && (x.station === "subway" || x.subway === "yes" || x.light_rail === "yes")) return;   // metro is not «вокзал»
+          const pt = [+(+r.lat).toFixed(6), +(+r.lon).toFixed(6)];
+          if (!inBounds(pt, b)) return;
+          const road = a.road || a.pedestrian || a.footway || "";
+          if (spec.needName && !String(r.name || "").trim()) return;
+          const nm = String(r.name || "").trim() || spec.name[lang];
+          const dup = out.some((x) => haversine([x.lat, x.lng], pt) < 40 && fold(x.name) === fold(nm));
+          if (dup) return;
+          out.push({ lat: pt[0], lng: pt[1], name: nm, label: nm + (road ? ", " + road + (a.house_number ? " " + a.house_number : "") : ""),
+            district: "", kind: "poi", road, house: a.house_number || "", id: r.place_id, dist: Math.round(haversine(near, pt)),
+            rank: haversine(near, pt) + (spec.avoid && spec.avoid.test(nm) ? 3500 : 0) - (spec.prefer && spec.prefer.test(nm) ? (spec.bonus || 500) : 0) });
+        });
+        if (out.length >= 3) break loop;
+      }
+    }
+    out.sort((x, y) => x.rank - y.rank);
+    const list = out.slice(0, 5);
+    if (error && !list.length) return { list: [], error };
+    if (list.length) cset(key, list);
+    return { list, error };
+  }
+
   // live suggestions while typing: debounced (700 ms, ≥ 3 letters), stale answers dropped
   function suggester(onResult, ms) {
     let timer = null, gen = 0;
@@ -324,5 +374,5 @@
     return (pendingR[key] = job);
   }
 
-  window.GEO = { search, suggester, reverse, route, cachedRoute, approx, parse, setLang, haversine, measure, offset, curve, simplify, inBounds, fold };
+  window.GEO = { search, places, suggester, reverse, route, cachedRoute, approx, parse, setLang, haversine, measure, offset, curve, simplify, inBounds, fold };
 })();

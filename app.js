@@ -733,6 +733,9 @@
     if (!cat && usual) cat = "food";
     if (!cat && kind) cat = "services";
     if (!cat && dest) cat = "taxi";          // only a place: «домой», «қызыма» → a ride
+    // a kind of place («к стоматологу», «в аптеку», «в ТЦ»): the nearest ones to the user's home
+    const pl = GEOX ? findPlace(s) : null;
+    if (pl && !(pl.onlyTravel && (cat === "food" || cat === "services"))) return askPlace(pl, sc.route > sc.taxi ? "route" : "taxi", quote);
     // two meanings are about equally likely → ask with two big buttons instead of guessing
     if (cat && rank[1][1] >= 2 && rank[1][1] >= rank[0][1] * 0.8) {
       const two = [rank[0][0], rank[1][0]];
@@ -1547,7 +1550,7 @@
       if (res.error === "offline") return setStatus(L("Нет интернета — поиск адреса недоступен. Выберите место ниже.", "Интернет жоқ — мекенжай іздеу қолжетімсіз. Төменнен орын таңдаңыз."), "warn");
       if (res.error && !res.list.length) return setStatus(L("Карта не ответила. Попробуйте ещё раз или выберите место ниже.", "Карта жауап бермеді. Қайталап көріңіз не төменнен орын таңдаңыз."), "warn");
       if (!res.list.length) return setStatus(L(`В городе ${cityName()} такой адрес не нашёлся. Проверьте улицу и номер дома.`, `${cityName()} қаласында мұндай мекенжай табылмады. Көше мен үй нөмірін тексеріңіз.`), "warn");
-      setStatus(L("Выберите нужный адрес:", "Керек мекенжайды таңдаңыз:"));
+      setStatus(res.note || L("Выберите нужный адрес:", "Керек мекенжайды таңдаңыз:"));
       res.list.forEach((r) => list.append(sugRow(r, () => choose(r))));
     }
     function choose(r) {
@@ -1625,6 +1628,88 @@
   }));
   $("#taxiReset").addEventListener("click", resetTrip);
   $("#routeReset").addEventListener("click", resetTrip);
+
+
+  /* ==========================================================
+     Any place, not only the demo ones: «к стоматологу», «в аптеку», «в ТЦ», «в банк»…
+     The nearest ones to the user's home are searched on the real map (OpenStreetMap),
+     the nearest is chosen, the next ones are offered in the list.
+     ========================================================== */
+  const PLACES = [
+    { id: "dentist", rx: /(стоматолог|стомат|зубн(ой|ого|ому|ая)|зубы болят|тіс\s*(дәрігер|емхан|емдеу|ауыр)|тістерім)/i, q: ["dentist", "стоматология"], types: /dentist|clinic|doctors/, nameRx: /стомат|dent|тіс/i,
+      name: { ru: "Стоматология", kk: "Тіс емханасы" }, ru: "стоматологию", kk: "тіс емханасын" },
+    { id: "pharmacy", rx: /(аптек|дәріхан|лекарств|таблетк|дәрі(ге|лер|сі)?(\s|$))/i, q: ["pharmacy", "аптека"], types: /pharmacy/, nameRx: /аптек|дәріхан|pharm/i,
+      name: { ru: "Аптека", kk: "Дәріхана" } },
+    { id: "hospital", rx: /(поликлиник|больниц|клиник|госпитал|емхана|аурухана|стационар|медцентр|врач|доктор|терапевт|дәрігер|травмпункт|скорая помощь на приём)/i, q: ["hospital", "clinic"], types: /hospital|clinic|doctors/, nameRx: /поликлиник|больниц|емхана|аурухана/i,
+      name: { ru: "Поликлиника", kk: "Емхана" }, dest: "clinic",
+      prefer: /поликлиник|емхана|больниц|аурухана|городск|қалалық|медицинск|медцентр/i,
+      avoid: /университет|онколог|инфекц|детск|балалар|паллиатив|родильн|перинатал|диспансер|психиатр|наркол|туберкул|кожно|ветеринар|стомат|зуб|dental|дент|санатор|лаборатор|донор|институт|научн|нии|реабилитац|кардиолог|лаб(ор|\b)|lab\b/i },
+    { id: "mall", rx: new RegExp("((^|" + NL + ")(тц|трц|трк|тд)" + END + "|торгов[а-яё]*\\s*(центр|дом)|торгово.развлекательн|молл|(^|" + NL + ")mall|сауда\\s*(орталығ|үй)|универмаг|барахолк)", "i"), q: ["mall", "shopping mall"], types: /mall|department_store/, nameRx: /(^|\s)(тц|трц|трк)|mall|сауда/i,
+      name: { ru: "Торговый центр", kk: "Сауда орталығы" } },
+    { id: "shop", rx: /(супермаркет|гипермаркет|универсам|магазин|дүкен)/i, q: ["supermarket", "convenience"], types: /supermarket|convenience|mall/, nameRx: /маркет|магазин|дүкен/i,
+      name: { ru: "Магазин", kk: "Дүкен" }, onlyTravel: true },
+    { id: "bank", rx: /(банкомат|банк(?![а-яёәғқңөұүһі])|kaspi|каспи|халык|halyk|сбербанк|депозит)/i, q: ["bank", "atm"], types: /bank|atm/, nameRx: /банк|bank/i,
+      name: { ru: "Банк", kk: "Банк" } },
+    { id: "gov", rx: /((^|[^а-яёәғқңөұүһі])цон($|[^а-яёәғқңөұүһі])|мфц|акимат|әкімдік|собес|пенсион|налогов|госуслуг|мемлекеттік\s*қызмет|паспортн)/i, q: ["ЦОН", "акимат"], types: /townhall|government|public_building|office/, nameRx: /цон|акимат|әкімдік|мфц|пенси/i,
+      name: { ru: "ЦОН", kk: "ХҚКО" } },
+    { id: "post", rx: /(почт|пошта|cdek|сдэк|посылк|сәлемдеме)/i, q: ["post office"], types: /post_office/, nameRx: /почт|пошта/i,
+      name: { ru: "Почта", kk: "Пошта" } },
+    { id: "mosque", rx: /(мечет|мешіт|намаз|жұма)/i, q: ["mosque", "мечеть"], types: /mosque|place_of_worship/, nameRx: /мечет|мешіт/i,
+      name: { ru: "Мечеть", kk: "Мешіт" } },
+    { id: "park", rx: /(парк|сквер|саябақ|сая\s*бағ|погулять|прогулят|серуен|подышать)/i, q: ["park"], types: /park|garden/, nameRx: /парк|сквер|саябақ/i,
+      name: { ru: "Парк", kk: "Саябақ" } },
+    { id: "cinema", rx: /(кинотеатр|кино(?![а-яёәғқңөұүһі])|театр|кинодан)/i, q: ["cinema", "theatre"], types: /cinema|theatre/, nameRx: /кино|театр|cinema/i,
+      name: { ru: "Кинотеатр", kk: "Кинотеатр" } },
+    { id: "station", rx: /(автовокзал|вокзал|темір\s*жол|автобекет|жд\s*станц|ж\/д)/i, q: ["railway station", "bus station"], types: /station/, nameRx: /вокзал|автобекет/i,
+      name: { ru: "Вокзал", kk: "Вокзал" }, needName: true, prefer: /вокзал|автобекет|автостанц|алматы-?\s?\d|сайран|салем|нурлы|астана-?\s?\d/i, bonus: 6000 },
+    { id: "airport", rx: /(аэропорт|әуежай|самолёт|самолет)/i, q: ["airport"], types: /aerodrome|airport|terminal/, nameRx: /аэропорт|әуежай|airport/i,
+      name: { ru: "Аэропорт", kk: "Әуежай" }, wide: true },
+    { id: "salon", rx: /(парикмахерск|салон\s*красот|шаштараз|барбер|причёск|прическ|постричь)/i, q: ["hairdresser", "beauty salon"], types: /hairdresser|beauty/, nameRx: /парикмахер|шаштараз|салон/i,
+      name: { ru: "Парикмахерская", kk: "Шаштараз" } },
+    { id: "cafe", rx: /(кафе|ресторан|столов(ая|ую|ой)|асхана|кофейн|чайхана)/i, q: ["cafe", "restaurant"], types: /cafe|restaurant|fast_food/, nameRx: /кафе|ресторан|асхана/i,
+      name: { ru: "Кафе", kk: "Кафе" } }
+  ];
+  const findPlace = (s) => PLACES.find((p) => has(p.rx, s)) || null;
+  // the point distances are counted from: the home pin, else the demo home of the city, else the city centre
+  const nearPt = () => {
+    const h = homePt();
+    if (h) return { pt: h, home: true };
+    const rp = ROUTES && ROUTES.points && ROUTES.points.home;
+    if (rp && isFinite(rp[0])) return { pt: rp, home: true };
+    const c = cityOf();
+    return { pt: c ? c.center : [43.238, 76.945], home: false };
+  };
+  const dist = (m) => (m < 950 ? L(`${Math.max(50, Math.round(m / 50) * 50)} м`, `${Math.max(50, Math.round(m / 50) * 50)} м`) : L(`${(m / 1000).toFixed(1).replace(".", ",")} км`, `${(m / 1000).toFixed(1).replace(".", ",")} км`));
+  function askPlace(pl, screen, quote) {
+    if (screen === "taxi" && (state.taxi.status === "done" || state.taxi.status === "pending"))
+      return reply(L("Поездка уже идёт. Сначала отмените её.", "Сапар жүріп жатыр. Алдымен оны болдырмаңыз."), "taxi");
+    const wait = L("Ищу ближайшее место…", "Ең жақын орынды іздеп жатырмын…");
+    if (state.screen === "home") setReply(wait); else toast(wait);
+    const np = nearPt();
+    GEOX.places(pl, state.settings.city, np.pt).then((res) => {
+      const list = res.list || [];
+      state[screen].quote = quote;
+      if (!list.length) {
+        // no map / nothing around: the usual demo clinic still works, anything else asks for an address
+        if (pl.dest && DEST[pl.dest]) {
+          if (screen === "taxi") Object.assign(state.taxi, { dest: pl.dest, status: "draft" }); else state.route.dest = pl.dest;
+          return reply(screen === "taxi" ? L("Нашла такси. Цена и время — на экране. Вызвать?", "Такси таптым. Бағасы мен уақыты — экранда. Шақырайын ба?")
+            : L("Нашла адрес. Проверьте на карте.", "Мекенжайды таптым. Картадан тексеріңіз."), screen);
+        }
+        reply(L("Рядом ничего не нашла. Напишите адрес или выберите место.", "Жақыннан ештеңе таппадым. Мекенжайды жазыңыз не орынды таңдаңыз."), screen);
+        return setTimeout(() => editors[screen].open("to", { query: "" }), state.screen === "home" ? 1000 : 60);
+      }
+      list.forEach((r) => { r.district = np.home ? L(`${dist(r.dist)} от дома`, `үйден ${dist(r.dist)}`) : L(`${dist(r.dist)} от центра`, `орталықтан ${dist(r.dist)}`); });
+      setCustomTo(list[0]);
+      if (screen === "taxi") Object.assign(state.taxi, { dest: "custom", status: "draft" });
+      reply(screen === "taxi" ? L("Нашла ближайшее место. Название и расстояние — на экране. Вызвать?", "Ең жақын орынды таптым. Атауы мен қашықтығы — экранда. Шақырайын ба?")
+        : L("Нашла ближайшее место. Показываю, как добраться.", "Ең жақын орынды таптым. Қалай жетуге болатынын көрсетемін."), screen);
+      if (list.length > 1) {
+        const note = L("Выбрано ближайшее. Другие рядом — нажмите, чтобы выбрать:", "Ең жақыны таңдалды. Басқалары — басып таңдаңыз:");
+        setTimeout(() => editors[screen].open("to", { query: "", res: { list, note } }), state.screen === "home" ? 1000 : 60);
+      }
+    });
+  }
 
   // «такси до улицы Абая 150», «отвези на проспект Достык 5», «Абай көшесі 150-ге такси»
   const STREET_RX = /(улиц|ул\.|(^|\s)ул\s|проспект|просп|пр\.|пр-т|микрорайон|мкр|переул|бульвар|шоссе|көше|даңғыл|шағынауд|к-сі|тас жолы)/i;
