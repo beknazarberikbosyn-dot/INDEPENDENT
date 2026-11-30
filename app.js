@@ -256,6 +256,7 @@
     const s = b.dataset.go;
     if (state[s] && "quote" in state[s]) state[s].quote = null;
     if (s === "food" && !state.food.items) state.food.items = Object.assign({}, USUAL);
+    hideSuggest();
     go(s);
   }));
 
@@ -377,6 +378,7 @@
   let exIdx = 0, exTimer = null;
   const hint = $("#hint");
   function setIdleHint() {
+    hideSuggest();
     hint.classList.remove("reply");
     const ex = EXAMPLES[state.lang][exIdx % 4];
     hint.textContent = "";
@@ -408,8 +410,21 @@
   // Kazakh recognition (kk-KZ) is missing in Safari and some Chrome builds: they fail with
   // "language-not-supported" or "service-not-allowed". Then we listen with the Russian recognizer
   // (it hears Kazakh words in Cyrillic) and keep the Kazakh interface.
-  let kkRecOff = store.get("kkRecOff", false);
+  // Only for this visit: a one-off failure must not switch Kazakh recognition off for good.
+  let kkRecOff = false;
+  try { localStorage.removeItem("ind2.kkRecOff"); } catch (e) { /* ignore */ }
+  const ANDROID = /Android/i.test(navigator.userAgent);
   let recFallback = false;
+  // Of the recognizer's guesses, take the one that makes most sense (ties: the recognizer's own first choice)
+  function bestHeard(parts, interim) {
+    if (!parts.length) return (interim || "").trim();
+    const base = parts.map((a) => a[0]);
+    const cands = [base.join(" ")];
+    parts.forEach((alts, i) => alts.slice(1).forEach((alt) => { const c = base.slice(); c[i] = alt; cands.push(c.join(" ")); }));
+    let best = cands[0], bestV = sense(best);
+    cands.slice(1, 25).forEach((c) => { const v = sense(c); if (v > bestV + 0.25) { best = c; bestV = v; } });
+    return best;
+  }
   function recLang() { return state.lang === "kk" && !kkRecOff ? "kk-KZ" : "ru-RU"; }
   function listen(btn, retry) {
     if (!SR) {
@@ -423,7 +438,7 @@
     const lang = recLang();
     const fallBack = () => {
       if (lang !== "kk-KZ") return false;
-      kkRecOff = true; store.set("kkRecOff", true);
+      kkRecOff = true;
       toast("Бұл браузерде қазақша тану жоқ — қазақша сөйлей беріңіз, орыс тануы арқылы тыңдаймын.", 4500);
       setTimeout(() => listen(btn, true), 150);
       return true;
@@ -433,22 +448,33 @@
       rec = new SR();
       rec.lang = lang;
       rec.interimResults = true;
-      rec.maxAlternatives = 1;
-      let finalText = "", heard = false, retrying = false;
+      // Several guesses per phrase: we keep the one that makes sense (the first guess is often a near-miss in Kazakh)
+      rec.maxAlternatives = 5;
+      // Older people speak slowly, with pauses: listen continuously and stop after a calm silence.
+      // (Android Chrome repeats results in continuous mode, so there it stays a single phrase.)
+      rec.continuous = !ANDROID;
+      let finals = [], interim = "", heard = false, retrying = false, quiet = null, cap = null;
+      const stopSoon = (ms) => { clearTimeout(quiet); quiet = setTimeout(() => { try { rec.stop(); } catch (e) { /* ended */ } }, ms); };
       listenBtn = btn;
       rec.onstart = () => {
+        hideSuggest();
+        stopSoon(9000);                                  // nobody spoke
+        cap = setTimeout(() => { try { rec.stop(); } catch (e) { /* ended */ } }, 25000);
         listening = true; btn.classList.add("is-listening"); $("#wave").classList.add("on");
         if (state.screen === "home") setReply(L("Слушаю… говорите", "Тыңдап тұрмын… айтыңыз"));
         else setQuote(L("Слушаю…", "Тыңдап тұрмын…"));
       };
       rec.onresult = (e) => {
         heard = true;
-        let interim = "";
+        interim = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
-          if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+          if (r.isFinal) finals[i] = Array.from(r).map((a) => a.transcript.trim()).filter(Boolean);
+          else interim += r[0].transcript;
         }
-        const live = finalText + interim;
+        // a finished phrase: wait a little for more; still talking: wait longer
+        stopSoon(interim ? 2600 : 1600);
+        const live = (finals.filter(Boolean).map((a) => a[0]).join(" ") + " " + interim).trim();
         if (!live) return;
         if (state.screen === "home") setReply("«" + live + "»"); else setQuote("«" + live + "»");
       };
@@ -460,8 +486,10 @@
           toast(L("Микрофон не найден. Проверьте, что он подключён.", "Микрофон табылмады. Қосулы екенін тексеріңіз."), 4500);
       };
       rec.onend = () => {
+        clearTimeout(quiet); clearTimeout(cap);
         listening = false; btn.classList.remove("is-listening"); $("#wave").classList.remove("on");
         if (retrying) return;
+        const finalText = bestHeard(finals.filter((a) => a && a.length), interim);
         if (finalText.trim()) { recFallback = lang === "ru-RU" && state.lang === "kk"; understand(finalText, true); recFallback = false; }
         else if (state.screen === "home") setIdleHint();
         else render();
@@ -506,10 +534,119 @@
     thanks: /(спасибо|благодар|рахмет|рақмет)/i
   };
   const findDest = (s) => {
-    const hits = Object.keys(DEST).filter((k) => DEST[k].rx.test(s));
+    const hits = Object.keys(DEST).filter((k) => has(DEST[k].rx, s));
     return hits.find((k) => k !== "home") || hits[0] || null;
   };
-  const findKind = (s) => Object.keys(KINDS).find((k) => KINDS[k].rx.test(s)) || null;
+  const findKind = (s) => Object.keys(KINDS).find((k) => has(KINDS[k].rx, s)) || null;
+
+  /* ==========================================================
+     Understanding beyond keywords.
+     Every request gets a score per category from weighted word stems (RU + KK, everyday and
+     colloquial words: «машинаны шақырып кел» → машин + шақыр → такси). Kazakh letters are folded
+     (ә→а, қ→к, ү→у…), so it does not matter how the recognizer spelled them; stems match the
+     start of a word, so Kazakh and Russian endings are fine; one misheard letter is tolerated.
+     If two categories are equally likely, or nothing fits, the user gets big buttons instead of an error.
+     ========================================================== */
+  const fold = (x) => foldKk(String(x).toLowerCase()).replace(/ё/g, "е");
+  const foldedRx = new Map();
+  // Same regex, but also tried on the folded text: «уйге такси шакыр» works like «үйге такси шақыр»
+  function has(rx, s) {
+    if (!rx) return false;
+    rx.lastIndex = 0;
+    if (rx.test(s)) return true;
+    let f = foldedRx.get(rx);
+    if (!f) { f = new RegExp(foldKk(rx.source), rx.flags.replace("g", "")); foldedRx.set(rx, f); }
+    return f.test(fold(s));
+  }
+  const LEX = {
+    taxi: "такси:3,таксі:3,машин:2.5,мәшин:2.5,мошин:2.5,машын:2.5,автомобил:2,тачк:2,көлік:2.5,колик:2.5,водител:2,жүргізуш:2,шофер:2," +
+          "поех:2,поеду:2,уехать:2,съезд:1.5,отвез:3,довез:3,подвез:3,забер:1.5,приех:1,апар:2.5,жеткіз:2.5,барғ:1.5,барам:1.2,бару:1.5,барай:1.2,кетем:1,кетей:1," +
+          "шақыр:0.8,вызов:0.6,вызв:0.6,закаж:0.4,за мной:1.5,алып кет:2.5,алып бар:2.5,бару керек:2,ехать надо:2,надо ехать:2,мені апар:3",
+    route: "маршрут:3,автобус:3,троллейбус:3,метро:2.5,остановк:3,аялдам:3,бағыт:2.5,как добрат:3,добрат:3,доех:2,дойти:2,как туда:2,как доех:3,как дойт:3,как попаст:3,как пройт:3," +
+           "где сесть:2.5,какой автобус:3,на чем доех:3,дорог:1.2,жол көрсет:3,жолды көрсет:3,қалай бар:3,қалай жет:3,қай автобус:3,қайдан отыр:2.5,жаяу:1.5",
+    food: "продукт:3,еда:2,еду:1.5,еды:2,поесть:2,покушать:2,кушать:1.5,голод:2,есть нечего:3,нечего есть:3,магазин:2,покуп:2,купи:2,закаж:1,доставк:1," +
+          "азық:3,тамақ:2.5,дүкен:2,сатып ал:2.5,сатып әкел:3,әкеліп бер:2,жейтін:2,жеуге:2,ас жоқ:2.5,тоңазытқыш:1.5,холодильник:1.5,как обычно:3,әдеттегідей:3",
+    services: "мастер:3,почин:2.5,ремонт:2.5,сломал:2.5,сломан:2.5,не работает:2.5,не горит:2.5,погас:2.5,течет:3,протек:3,капает:2.5,засор:3,сантехник:3," +
+              "электрик:3,уборк:3,убрат:2.5,помыт:2,шебер:3,бұзыл:2.5,жөнде:2.5,істемей:2.5,жанбай:2.5,ағып:3,тамшы:2.5,тазала:3,сынып:2.5,сынды:2.5",
+    help: "плохо:3,помоги:3,помогит:3,спаси:3,скорая:3,скорую:3,скорой:3,упал:3,болит:2.5,давлен:2.5,сердц:2.5,задыха:3,голова круж:3,не могу встать:3," +
+          "жедел:3,көмек:3,құтқар:3,құлап:3,құладым:3,ауырып:2.5,ауырады:2.5,жүрег:2.5,қысым:2.5,басым айнал:3,тұра алмай:3,тыныс:2.5,жаман:2,sos:3,сос:3"
+  };
+  let LEXF = null;
+  // edit distance ≤ 1 (one misheard / missing / extra letter)
+  function near(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, e = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++e > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return e + (a.length - i) + (b.length - j) <= 1;
+  }
+  function intents(text) {
+    if (!LEXF) {
+      LEXF = {};
+      Object.keys(LEX).forEach((k) => {
+        const m = new Map();     // «такси» and «таксі» fold to the same stem: count it once
+        LEX[k].split(",").forEach((x) => { const i = x.lastIndexOf(":"), st = fold(x.slice(0, i).trim()), w = +x.slice(i + 1); m.set(st, Math.max(w, m.get(st) || 0)); });
+        LEXF[k] = [...m.entries()];
+      });
+    }
+    const f = " " + fold(text).replace(/[^a-zа-я0-9]+/g, " ").trim() + " ";
+    const words = f.trim().split(" ").filter(Boolean);
+    const sc = {};
+    const close = (x, stem) => stem.length >= 5 && x.length >= stem.length - 1 &&
+      (near(x.slice(0, stem.length), stem) || near(x.slice(0, stem.length + 1), stem) || near(x.slice(0, stem.length - 1), stem));
+    Object.keys(LEXF).forEach((k) => {
+      let v = 0;
+      LEXF[k].forEach(([stem, w]) => { if (stem.includes(" ") && f.includes(" " + stem)) v += w; });
+      // each word counts once, by its best stem («помогите» is not «помоги» + «помогит»)
+      words.forEach((x) => {
+        let best = 0;
+        LEXF[k].forEach(([stem, w]) => {
+          if (stem.includes(" ")) return;
+          if (x.startsWith(stem)) best = Math.max(best, w);
+          else if (close(x, stem)) best = Math.max(best, w * 0.7);
+        });
+        v += best;
+      });
+      sc[k] = v;
+    });
+    ITEMS.forEach((it) => { if (has(it.rx, text)) sc.food += 1.5; });
+    if (Object.keys(KINDS).some((k) => has(KINDS[k].rx, text))) sc.services += 2;
+    return sc;
+  }
+  // How well a heard phrase makes sense: used to pick the best of the recognizer's alternatives
+  function sense(text) {
+    const s = text.toLowerCase();
+    const sc = intents(text);
+    return Math.max.apply(null, Object.values(sc)) + (findDest(s) ? 1.5 : 0) + (has(RX.yes, s) || has(RX.no, s) ? 2 : 0) + (has(RX.call, s) ? 2 : 0);
+  }
+
+  /* Big buttons under the microphone when the request is unclear */
+  const CAT = {
+    taxi: () => L("Такси", "Такси"), food: () => L("Продукты", "Азық-түлік"), route: () => L("Маршрут", "Бағыт"),
+    services: () => L("Мастер на дом", "Үйге шебер"), help: () => L("Помощь", "Көмек")
+  };
+  function openCat(k, quote) {
+    if (k === "help") return askHelp(0);
+    if (state[k] && "quote" in state[k]) state[k].quote = quote || null;
+    if (k === "food" && !state.food.items) state.food.items = Object.assign({}, USUAL);
+    go(k);
+  }
+  function hideSuggest() { const b = $("#suggest"); if (b) { b.hidden = true; b.innerHTML = ""; } }
+  function suggest(text, keys, say, quote) {
+    const show = () => {
+      setReply(text);
+      const box = $("#suggest");
+      box.innerHTML = "";
+      keys.forEach((k) => box.append(btn("sug sug-" + k, CAT[k](), () => { hideSuggest(); openCat(k, quote); })));
+      box.hidden = false;
+    };
+    speak(say);
+    if (state.screen === "home") show();
+    else { go("home"); setTimeout(show, 80); }
+  }
 
   function reply(text, screen) {
     speak(text);
@@ -550,17 +687,21 @@
     const s = text.toLowerCase();
     const quote = "«" + text.replace(/^./, (c) => c.toUpperCase()) + "»";
     const cur = state.screen;
+    const sc = intents(text);
+    hideSuggest();
 
     // 0) An open confirmation: «да» / «нет» answer it
     if (confirmOpen()) {
-      if (RX.yes.test(s)) return $("#confirmYes").click();
-      if (RX.no.test(s)) return $("#confirmNo").click();
+      if (has(RX.yes, s)) return $("#confirmYes").click();
+      if (has(RX.no, s)) return $("#confirmNo").click();
       return speak(L("Скажите «да» или «нет».", "«Иә» не «жоқ» деңіз."));
     }
 
     // 1) Emergency first (still asked once: an elderly user is afraid of a wrong call)
-    if (RX.help.test(s)) return askHelp(0);
-    if (RX.call.test(s)) {
+    // «мне плохо», «жүрегім ауырып тұр», «басым айналып тұр»… — unless the phrase is clearly about something else
+    const other = Math.max(sc.taxi, sc.route, sc.food, sc.services);
+    if ((has(RX.help, s) && sc.help >= other) || (sc.help >= 2.5 && sc.help > other)) return askHelp(0);
+    if (has(RX.call, s)) {
       const c = state.settings.contacts.findIndex((x) => contactRx(x).test(s));
       return askHelp(Math.max(0, c), true);
     }
@@ -568,35 +709,48 @@
     // 1b) City: «я в Астане» / «Астанадамын» switches the city; a request in the same phrase goes on
     const cityHit = findCity(s);
     if (cityHit && (CITY_INTENT.test(s) || s.replace(/[^a-zа-яёәғқңөұүһі]/gi, "").length <= 18)) {
-      const more = RX.taxi.test(s) || RX.route.test(s) || RX.food.test(s) || !!findDest(s) || !!findKind(s);
+      const more = Math.max(sc.taxi, sc.route, sc.food, sc.services) >= 1.5 || !!findDest(s) || !!findKind(s);
       setCity(cityHit, { silent: more });
       if (!more) return;
       toast(L(`Город: ${cityName()}`, `Қала: ${cityName()}`), 2200);
     }
 
     // 2) Yes / no on the current screen
-    if (cur !== "home" && RX.yes.test(s)) { const b = $(`[data-actions="${cur}"] [data-confirm]`); if (b) return b.click(); }
-    if (cur !== "home" && RX.no.test(s)) { reply(L("Хорошо, отменила.", "Жарайды, тоқтаттым.")); return go("home"); }
+    if (cur !== "home" && has(RX.yes, s)) { const b = $(`[data-actions="${cur}"] [data-confirm]`); if (b) return b.click(); }
+    if (cur !== "home" && has(RX.no, s)) { reply(L("Хорошо, отменила.", "Жарайды, тоқтаттым.")); return go("home"); }
 
     // 3) Navigation
     if (RX.profile.test(s)) return reply(L("Открываю ваши данные. Можно всё поменять.", "Деректеріңізді ашамын. Бәрін өзгертуге болады."), "profile");
     if (RX.family.test(s)) return reply(L("Открываю настройки родственника.", "Туыс баптауларын ашамын."), "family");
-    if (RX.homeNav.test(s) && !RX.taxi.test(s)) return reply(L("Возвращаюсь на главный экран.", "Басты бетке ораламын."), "home");
+    if (RX.homeNav.test(s) && sc.taxi < 1.5) return reply(L("Возвращаюсь на главный экран.", "Басты бетке ораламын."), "home");
 
     // 4) Categories
     const dest = findDest(s);
-    const kind = findKind(s);
+    let kind = findKind(s);
+    const usual = has(RX.usual, s);
+    const rank = ["taxi", "route", "food", "services"].map((k) => [k, sc[k]]).sort((a, b) => b[1] - a[1]);
+    let cat = rank[0][1] >= 1.5 ? rank[0][0] : null;
+    if (!cat && usual) cat = "food";
+    if (!cat && kind) cat = "services";
+    if (!cat && dest) cat = "taxi";          // only a place: «домой», «қызыма» → a ride
+    // two meanings are about equally likely → ask with two big buttons instead of guessing
+    if (cat && rank[1][1] >= 2 && rank[1][1] >= rank[0][1] * 0.8) {
+      const two = [rank[0][0], rank[1][0]];
+      return suggest(L(`Уточните: ${CAT[two[0]]()} или ${CAT[two[1]]()}?`, `Нақтылаңыз: ${CAT[two[0]]()} әлде ${CAT[two[1]]()}?`), two,
+        L("Уточните, пожалуйста, что вам нужно. Нажмите на нужную кнопку.", "Нақтылаңызшы, не керек? Керек батырманы басыңыз."), quote);
+    }
+    if (cat === "services" && !kind) kind = "handy";
     // 4a) an address instead of a usual place: «такси до улицы Абая 150», «Абай көшесі 150-ге такси»
-    if ((RX.taxi.test(s) || RX.route.test(s)) && (!dest || dest === "home") && GEOX && looksLikeAddress(s)) {
+    if ((cat === "taxi" || cat === "route") && (!dest || dest === "home") && GEOX && looksLikeAddress(s)) {
       const q = addrPart(text);
       if (q.replace(/[^0-9a-zа-яёәғқңөұүһі]/gi, "").length >= 3 && /[a-zа-яёәғқңөұүһі]{3}/i.test(q))
-        return askAddress(q, RX.route.test(s) && !RX.taxi.test(s) ? "route" : "taxi", quote);
+        return askAddress(q, cat, quote);
     }
-    if (RX.route.test(s)) {
+    if (cat === "route") {
       state.route.dest = dest || state.route.dest; state.route.quote = quote;
       return reply(L(`Показываю, как добраться: ${DEST[state.route.dest].chip.ru.toLowerCase()}.`, `Қалай жетуге болатынын көрсетемін: ${DEST[state.route.dest].chip.kk.toLowerCase()}.`), "route");
     }
-    if (RX.taxi.test(s) || (dest && !RX.food.test(s) && !kind)) {
+    if (cat === "taxi") {
       if (state.taxi.status === "done" || state.taxi.status === "pending") return reply(L("Поездка уже идёт. Сначала отмените её.", "Сапар жүріп жатыр. Алдымен оны болдырмаңыз."), "taxi");
       Object.assign(state.taxi, { dest: dest || "home", status: "draft", quote });
       const q = taxiQuote(state.taxi.dest);
@@ -605,24 +759,24 @@
       return reply(L(`Нашла такси, примерно ${q.price} тенге, приедет через ${q.eta} ${plural(q.eta, ["минуту", "минуты", "минут"])}. Вызвать?`,
                      `Такси таптым, шамамен ${q.price} теңге, ${q.eta} минутта келеді. Шақырайын ба?`), "taxi");
     }
-    if (kind) {
+    if (cat === "services") {
       Object.assign(state.services, { kind, status: "draft", quote });
       const k = KINDS[kind];
       return reply(L(`${k.ru}: ${k.when.ru}. Вызвать?`, `${k.kk}: ${k.when.kk}. Шақырайын ба?`), "services");
     }
-    if (RX.food.test(s) || RX.usual.test(s)) {
+    if (cat === "food") {
       const items = {};
-      ITEMS.forEach((it, i) => { if (it.rx.test(s)) items[i] = 1; });
-      const usual = !Object.keys(items).length;
-      Object.assign(state.food, { items: usual ? Object.assign({}, USUAL) : items, status: "draft", quote });
-      return reply(usual ? L("Собрала как обычно: хлеб, молоко, кефир. Заказать?", "Әдеттегідей жинадым: нан, сүт, айран. Тапсырыс берейін бе?")
+      ITEMS.forEach((it, i) => { if (has(it.rx, s)) items[i] = 1; });
+      const asUsual = !Object.keys(items).length;
+      Object.assign(state.food, { items: asUsual ? Object.assign({}, USUAL) : items, status: "draft", quote });
+      return reply(asUsual ? L("Собрала как обычно: хлеб, молоко, кефир. Заказать?", "Әдеттегідей жинадым: нан, сүт, айран. Тапсырыс берейін бе?")
                          : L("Собрала корзину. Проверьте и скажите «да».", "Себетті жинадым. Тексеріп, «иә» деңіз."), "food");
     }
-    if (RX.thanks.test(s)) return reply(L("Пожалуйста! Обращайтесь.", "Оқасы жоқ! Кез келген уақытта айтыңыз."));
+    if (has(RX.thanks, s)) return reply(L("Пожалуйста! Обращайтесь.", "Оқасы жоқ! Кез келген уақытта айтыңыз."));
 
-    reply(L("Простите, я не поняла. Скажите иначе, например: «вызови такси домой». Или нажмите «Помощь».",
-            "Кешіріңіз, түсінбедім. Басқаша айтыңыз, мысалы: «үйге такси шақыр». Немесе «Көмек» батырмасын басыңыз."));
-    if (cur !== "home") render();
+    // Not understood: no dead end — big buttons with the main things
+    suggest(L(`Не совсем поняла ${quote}. Что нужно?`, `${quote} — толық түсінбедім. Не керек?`), ["taxi", "food", "route", "services"],
+      L("Не совсем поняла. Выберите, что нужно: такси, продукты, маршрут или мастер.", "Толық түсінбедім. Керегін таңдаңыз: такси, азық-түлік, бағыт не шебер."));
   }
 
   // Clicking the example inside the hint sends it
@@ -1856,7 +2010,7 @@
     confirmCb = onYes;
     const ico = $("#confirmIco");
     ico.className = "confirm-ico ci-" + (o.ico || o.kind); ico.innerHTML = ASK_ICO[o.ico] || ASK_ICO.help;
-    $("#confirmTitle").textContent = o.title;
+    $("#confirmTitle").textContent = o.title.charAt(0).toUpperCase() + o.title.slice(1);
     $("#confirmText").textContent = o.text || "";
     $("#confirmText").hidden = !o.text;
     $("#confirmYes").textContent = o.yes;
@@ -2239,7 +2393,7 @@
         b.classList.add("is-listening");
         r.onresult = (e) => { got = true; let t2 = ""; for (let i = 0; i < e.results.length; i++) t2 += e.results[i][0].transcript; input.value = t2.trim().replace(/^./, (c) => c.toUpperCase()).replace(/[.。]$/, ""); };
         r.onerror = (e) => {
-          if (!got && lang === "kk-KZ" && (e.error === "language-not-supported" || e.error === "service-not-allowed")) { kkRecOff = true; store.set("kkRecOff", true); b.classList.remove("is-listening"); run("ru-RU"); }
+          if (!got && lang === "kk-KZ" && (e.error === "language-not-supported" || e.error === "service-not-allowed")) { kkRecOff = true; b.classList.remove("is-listening"); run("ru-RU"); }
           else if (e.error === "not-allowed") toast(L("Нет доступа к микрофону.", "Микрофонға рұқсат жоқ."));
         };
         r.onend = () => { b.classList.remove("is-listening"); if (got) input.dispatchEvent(new Event("input", { bubbles: true })); };

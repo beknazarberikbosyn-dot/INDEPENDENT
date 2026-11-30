@@ -962,3 +962,12 @@ body.is-onboarding [data-screen="profile"] [data-back] { visibility: hidden; }
   .overlay-menu { padding: 86px 28px 28px; }
   .confirm-card { max-width: 480px; padding: 34px 28px 22px; }
 }
+
+/* Unclear request: big buttons instead of an error */
+.suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 6px auto 4px; max-width: 360px; }
+.suggest[hidden] { display: none; }
+.sug { min-height: 52px; padding: 12px 18px; border-radius: 18px; font-size: 18px; font-weight: 800; color: var(--ink); background: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.18); animation: pop .35s both; }
+.sug:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.18); }
+.sug-taxi { background: var(--yellow); } .sug-food { background: var(--mint); } .sug-route { background: var(--blue); } .sug-services { background: var(--salmon); }
+.sug-help { background: var(--red); color: #fff; }
+@media (min-width: 1024px) { .suggest { justify-content: flex-start; margin-left: 0; max-width: 480px; } }
