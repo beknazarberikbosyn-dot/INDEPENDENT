@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>INDEPENDENT — заявки партнёров</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0f3a34" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="partner.css?v=202612041200" />
+</head>
+<body class="pt">
+  <header class="pt-top">
+    <a class="pt-brand" href="./"><span class="pt-face" aria-hidden="true"></span>INDEPENDENT</a>
+    <span class="pt-top-note">администрация · отбор партнёров</span>
+    <a class="pt-top-link" href="partner.html">Страница заявки</a>
+  </header>
+
+  <main class="pt-main" style="max-width:1200px">
+    <div class="pt-banner" id="adOffline" hidden>
+      <b>Сервер заявок не подключён.</b>
+      <span>Заполните <code>supabase-config.js</code> по инструкции <code>supabase/README.md</code>.</span>
+    </div>
+
+    <section class="pt-card" id="adLogin" hidden>
+      <h2>Вход для администрации</h2>
+      <p class="pt-help">Вход по ссылке из письма. Доступ к заявкам есть только у e-mail из списка администраторов (таблица <code>admins</code>).</p>
+      <form class="pt-row" id="adLoginForm">
+        <label class="pt-field pt-grow"><span>E-mail</span><input type="email" id="adEmail" autocomplete="email" required /></label>
+        <button type="submit" class="pt-btn">Получить ссылку</button>
+      </form>
+      <p class="pt-msg" id="adLoginMsg" role="status"></p>
+    </section>
+
+    <section class="pt-card" id="adDenied" hidden>
+      <h2>Нет прав администратора</h2>
+      <p>Вы вошли как <b id="adWho"></b>, но этого e-mail нет в списке администраторов. Владелец проекта добавляет администратора в Supabase → SQL Editor:</p>
+      <pre><code id="adSql"></code></pre>
+      <p><button type="button" class="pt-link" data-signout>Выйти</button></p>
+    </section>
+
+    <div class="ad-layout" id="adApp" hidden>
+      <aside class="pt-card ad-list">
+        <div class="ad-filters">
+          <select id="adStatus" aria-label="Статус">
+            <option value="open">Ждут решения</option>
+            <option value="new">Новые</option><option value="review">На рассмотрении</option><option value="needs_info">Ждём уточнений</option>
+            <option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="withdrawn">Отозваны</option>
+            <option value="all">Все</option>
+          </select>
+          <input id="adSearch" type="search" placeholder="Поиск: название, БИН, e-mail" aria-label="Поиск" />
+        </div>
+        <div id="adItems"></div>
+        <p class="pt-help" style="margin-top:10px"><span id="adMe"></span> · <button type="button" class="pt-link" data-signout>Выйти</button></p>
+      </aside>
+      <section class="pt-card" id="adDetail"><p class="ad-empty">Выберите заявку слева</p></section>
+    </div>
+  </main>
+
+  <script src="vendor/supabase-2.45.4.js"></script>
+  <script src="supabase-config.js?v=202612041200"></script>
+  <script src="cities.js?v=202612041200"></script>
+  <script src="kzid.js?v=202612041200"></script>
+  <script src="admin.js?v=202612041200"></script>
+</body>
+</html>

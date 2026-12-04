@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>INDEPENDENT — стать партнёром</title>
+  <meta name="description" content="Заявка для ТОО и ИП: продуктовые магазины, аптеки, мастера и другие услуги для пожилых людей." />
+  <meta name="theme-color" content="#0f3a34" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="partner.css?v=202612041200" />
+</head>
+<body class="pt">
+  <header class="pt-top">
+    <a class="pt-brand" href="./"><span class="pt-face" aria-hidden="true"></span>INDEPENDENT</a>
+    <span class="pt-top-note">для организаций</span>
+    <a class="pt-top-link" href="./">← К помощнику</a>
+  </header>
+
+  <main class="pt-main">
+    <section class="pt-hero">
+      <p class="pt-kicker">Заявка на подключение · ТОО и ИП</p>
+      <h1>Станьте партнёром INDEPENDENT</h1>
+      <p class="pt-lead">Пожилые люди заказывают у помощника голосом: продукты, лекарства, мастера, уборку. Подключённые организации получают такие заказы напрямую. Мы подключаем не всех: каждую заявку смотрит администрация платформы.</p>
+      <ol class="pt-how">
+        <li><b>Подтвердите e-mail</b><span>Вход по ссылке из письма: так мы знаем, кто подаёт заявку</span></li>
+        <li><b>Заполните сведения</b><span>Реквизиты как в справке о регистрации, банк, услуги и анкета отбора</span></li>
+        <li><b>Приложите документы</b><span>Справка о регистрации ТОО или талон ИП, удостоверение руководителя, лицензия, если нужна</span></li>
+        <li><b>Решение за 3–5 рабочих дней</b><span>Статус и вопросы администрации видны на этой странице</span></li>
+      </ol>
+    </section>
+
+    <div class="pt-banner" id="ptOffline" hidden>
+      <b>Приём заявок ещё не подключён к серверу.</b>
+      <span>Форму можно заполнить: черновик сохранится в этом браузере, но отправить заявку пока нельзя. Администратору: заполните <code>supabase-config.js</code> по инструкции из <code>supabase/README.md</code>.</span>
+    </div>
+
+    <!-- Account: sign in by e-mail link; then «мои заявки» -->
+    <section class="pt-card" id="ptAuth" aria-labelledby="ptAuthT">
+      <h2 id="ptAuthT">Вход для заявителя</h2>
+      <div id="ptSignedOut">
+        <p class="pt-help">Укажите рабочий e-mail. Пришлём ссылку для входа. На этот адрес придёт решение по заявке.</p>
+        <form class="pt-row" id="ptLoginForm">
+          <label class="pt-field pt-grow"><span>E-mail</span><input type="email" id="ptEmail" autocomplete="email" required placeholder="director@company.kz" /></label>
+          <button type="submit" class="pt-btn">Получить ссылку</button>
+        </form>
+        <p class="pt-msg" id="ptLoginMsg" role="status"></p>
+      </div>
+      <div id="ptSignedIn" hidden>
+        <p class="pt-help">Вы вошли как <b id="ptWho"></b>. <button type="button" class="pt-link" id="ptSignOut">Выйти</button></p>
+        <div id="ptMine"></div>
+      </div>
+    </section>
+
+    <form id="ptForm" class="pt-form" novalidate>
+      <nav class="pt-steps" aria-label="Разделы заявки">
+        <a href="#s-org">1. Организация</a><a href="#s-head">2. Руководитель</a><a href="#s-bank">3. Банк</a>
+        <a href="#s-serv">4. Услуги</a><a href="#s-q">5. Анкета</a><a href="#s-docs">6. Документы</a><a href="#s-send">7. Отправка</a>
+      </nav>
+
+      <!-- 1. Organisation -->
+      <section class="pt-card" id="s-org">
+        <h2>1. Организация</h2>
+        <fieldset class="pt-choice">
+          <legend>Организационно-правовая форма</legend>
+          <label class="pt-opt"><input type="radio" name="legal_form" value="too" required /> <span><b>ТОО</b><small>товарищество с ограниченной ответственностью</small></span></label>
+          <label class="pt-opt"><input type="radio" name="legal_form" value="ip" /> <span><b>ИП</b><small>индивидуальный предприниматель</small></span></label>
+        </fieldset>
+        <div class="pt-grid">
+          <label class="pt-field"><span data-ip="ИИН предпринимателя" data-too="БИН">БИН / ИИН</span><input name="bin" inputmode="numeric" maxlength="12" autocomplete="off" required placeholder="12 цифр" /><small class="pt-note" data-note="bin"></small></label>
+          <label class="pt-field"><span data-ip="Наименование ИП (как в талоне)" data-too="Полное наименование (как в справке)">Наименование</span><input name="name" maxlength="200" required placeholder="ТОО «Таза Үй» / ИП Сейткали Б." /></label>
+          <label class="pt-field"><span data-ip="Дата талона-уведомления" data-too="Дата государственной регистрации">Дата регистрации</span><input name="reg_date" type="date" required /><small class="pt-note" data-note="reg_date"></small></label>
+          <label class="pt-field"><span>Основной вид деятельности, ОКЭД</span><input name="oked" inputmode="numeric" maxlength="7" required placeholder="43.22.0" list="okedList" /><small class="pt-note" data-note="oked">Код из справки о регистрации, например 43.22.0 — сантехнические работы</small></label>
+          <label class="pt-field"><span>Дополнительные ОКЭД (необязательно)</span><input name="extra_oked" maxlength="80" placeholder="47.11.0, 81.21.0" /></label>
+          <label class="pt-field"><span>Режим налогообложения</span>
+            <select name="tax_regime" required>
+              <option value="">— выберите —</option>
+              <option value="general">Общеустановленный</option>
+              <option value="simplified">Упрощённая декларация</option>
+              <option value="patent">Патент</option>
+              <option value="retail">Розничный налог</option>
+              <option value="self_employed">Специальный режим для самозанятых</option>
+            </select></label>
+          <label class="pt-check"><input type="checkbox" name="vat_payer" /> <span>Плательщик НДС</span></label>
+          <label class="pt-field pt-wide"><span>Юридический адрес</span><input name="legal_address" maxlength="200" required placeholder="г. Алматы, Алмалинский р-н, ул. Абая, 150, офис 12" /></label>
+          <label class="pt-field pt-wide"><span>Фактический адрес (если отличается)</span><input name="actual_address" maxlength="200" /></label>
+        </div>
+        <datalist id="okedList">
+          <option value="47.11.0">Розничная торговля продуктами в неспециализированных магазинах</option>
+          <option value="47.73.0">Розничная торговля лекарственными средствами (аптеки)</option>
+          <option value="43.22.0">Сантехнические работы, отопление и кондиционирование</option>
+          <option value="43.21.0">Электромонтажные работы</option>
+          <option value="81.21.0">Общая уборка зданий</option>
+          <option value="95.22.0">Ремонт бытовой техники</option>
+          <option value="86.90.0">Прочая деятельность по охране здоровья</option>
+          <option value="88.10.0">Социальные услуги без проживания для престарелых и инвалидов</option>
+          <option value="96.02.0">Парикмахерские и салоны красоты</option>
+          <option value="49.32.0">Деятельность такси</option>
+          <option value="53.20.0">Курьерская деятельность</option>
+        </datalist>
+      </section>
+
+      <!-- 2. Head -->
+      <section class="pt-card" id="s-head">
+        <h2>2. Руководитель</h2>
+        <div class="pt-grid">
+          <label class="pt-field"><span data-ip="ФИО предпринимателя" data-too="ФИО первого руководителя">ФИО руководителя</span><input name="head_name" maxlength="120" required autocomplete="name" /></label>
+          <label class="pt-field" data-only="too"><span>Должность</span><input name="head_position" maxlength="80" placeholder="Директор" /></label>
+          <label class="pt-field"><span>ИИН руководителя</span><input name="head_iin" inputmode="numeric" maxlength="12" autocomplete="off" required /><small class="pt-note" data-note="head_iin"></small></label>
+          <label class="pt-field"><span>Контактное лицо для заказов</span><input name="contact_name" maxlength="120" required /></label>
+          <label class="pt-field"><span>Его должность</span><input name="contact_position" maxlength="80" placeholder="Менеджер" /></label>
+          <label class="pt-field"><span>Телефон для заказов</span><input name="contact_phone" type="tel" inputmode="tel" maxlength="20" required placeholder="+7 7__ ___ __ __" /><small class="pt-note" data-note="contact_phone"></small></label>
+          <label class="pt-field pt-wide"><span>Сайт, 2ГИС или Instagram (необязательно)</span><input name="website" type="url" maxlength="200" placeholder="https://2gis.kz/almaty/firm/…" /></label>
+        </div>
+      </section>
+
+      <!-- 3. Bank -->
+      <section class="pt-card" id="s-bank">
+        <h2>3. Банковские реквизиты</h2>
+        <p class="pt-help">Нужны для расчётов за заказы. Счёт должен быть открыт на эту организацию / этого ИП.</p>
+        <div class="pt-grid">
+          <label class="pt-field"><span>Банк</span><select name="bank_name" required id="ptBank"><option value="">— выберите банк —</option></select></label>
+          <label class="pt-field"><span>БИК</span><input name="bik" maxlength="8" required autocomplete="off" placeholder="HSBKKZKX" /><small class="pt-note" data-note="bik"></small></label>
+          <label class="pt-field pt-wide"><span>ИИК (IBAN)</span><input name="iban" maxlength="26" required autocomplete="off" placeholder="KZ00 0000 0000 0000 0000" /><small class="pt-note" data-note="iban"></small></label>
+          <label class="pt-field"><span>Кбе</span><input name="kbe" readonly tabindex="-1" /><small class="pt-note">Заполняется сам: 17 — ТОО-резидент, 19 — ИП</small></label>
+        </div>
+      </section>
+
+      <!-- 4. Services -->
+      <section class="pt-card" id="s-serv">
+        <h2>4. Услуги и работа</h2>
+        <fieldset class="pt-tags" id="ptCats"><legend>Что вы предлагаете</legend></fieldset>
+        <fieldset class="pt-tags" id="ptCities"><legend>Города работы</legend></fieldset>
+        <div class="pt-grid">
+          <label class="pt-field pt-wide"><span>Районы, где работаете (необязательно)</span><input name="districts" maxlength="200" placeholder="Алмалинский, Бостандыкский, Медеуский" /></label>
+          <label class="pt-field"><span>Часы работы</span><input name="hours" maxlength="80" required placeholder="Пн–Сб 09:00–20:00" /></label>
+          <label class="pt-field"><span>Сотрудников</span><input name="staff_count" type="number" min="1" max="100000" required /></label>
+          <label class="pt-field"><span>Сколько заказов в день можете принять</span><input name="capacity" type="number" min="1" max="100000" required /></label>
+          <fieldset class="pt-tags pt-wide" id="ptLangs"><legend>Языки обслуживания</legend>
+            <label><input type="checkbox" name="languages" value="kk" /> <span>Қазақша</span></label>
+            <label><input type="checkbox" name="languages" value="ru" /> <span>Русский</span></label>
+            <label><input type="checkbox" name="languages" value="en" /> <span>English</span></label>
+          </fieldset>
+          <label class="pt-field pt-wide"><span>Цены на основные услуги / товары</span><textarea name="prices" rows="3" maxlength="2000" required placeholder="Выезд мастера — 3 000 ₸, замена смесителя — от 5 000 ₸, доставка от 5 000 ₸ бесплатно"></textarea></label>
+          <label class="pt-field" data-licence><span>Номер лицензии</span><input name="license_number" maxlength="60" placeholder="№ 22012345" /><small class="pt-note" data-note="license">Обязательно для аптек и медицинских услуг</small></label>
+          <label class="pt-field" data-licence><span>Лицензия действует до (если срочная)</span><input name="license_valid_to" type="date" /></label>
+        </div>
+      </section>
+
+      <!-- 5. Selection questionnaire -->
+      <section class="pt-card" id="s-q">
+        <h2>5. Анкета отбора</h2>
+        <p class="pt-help">По этим ответам администрация решает, подходит ли организация платформе. Пишите конкретно, своими словами: шаблонные ответы снижают шансы.</p>
+        <label class="pt-field pt-wide"><span>По какой причине вы хотите зарегистрироваться на нашей платформе?</span><textarea name="q_why" rows="4" maxlength="3000" required data-min="80"></textarea><small class="pt-count" data-count="q_why"></small></label>
+        <label class="pt-field pt-wide"><span>Какую пользу именно вы можете принести нашим пользователям — пожилым людям?</span><textarea name="q_value" rows="4" maxlength="3000" required data-min="80"></textarea><small class="pt-count" data-count="q_value"></small></label>
+        <fieldset class="pt-choice">
+          <legend>Есть ли у вас опыт работы с пожилыми людьми или людьми с инвалидностью?</legend>
+          <label class="pt-opt"><input type="radio" name="q_exp" value="yes" required /> <span><b>Да</b></span></label>
+          <label class="pt-opt"><input type="radio" name="q_exp" value="no" /> <span><b>Нет</b></span></label>
+        </fieldset>
+        <label class="pt-field pt-wide" id="ptExpText" hidden><span>Расскажите об этом опыте</span><textarea name="q_exp_text" rows="3" maxlength="2000"></textarea></label>
+        <label class="pt-field pt-wide"><span>Как вы обеспечиваете безопасность клиента, когда сотрудник приходит домой или привозит заказ? (проверка сотрудников, справки о несудимости, удостоверения, форма)</span><textarea name="q_safety" rows="3" maxlength="2000" required data-min="50"></textarea><small class="pt-count" data-count="q_safety"></small></label>
+        <div class="pt-grid">
+          <label class="pt-field"><span>За сколько времени вы откликаетесь на заказ?</span>
+            <select name="q_response" required>
+              <option value="">— выберите —</option>
+              <option value="30m">До 30 минут</option><option value="2h">До 2 часов</option>
+              <option value="day">В тот же день</option><option value="next">На следующий день</option>
+            </select></label>
+          <label class="pt-field"><span>Особые условия для пенсионеров (необязательно)</span><input name="q_discount" maxlength="300" placeholder="Скидка 10% по пенсионному удостоверению" /></label>
+        </div>
+        <fieldset class="pt-tags">
+          <legend>Что вы готовы делать для пожилого клиента</legend>
+          <label><input type="checkbox" name="q_care" value="callback" /> <span>Перезвонить и подтвердить заказ голосом</span></label>
+          <label><input type="checkbox" name="q_care" value="slow" /> <span>Говорить медленно и понятно, повторять</span></label>
+          <label><input type="checkbox" name="q_care" value="kk" /> <span>Обслуживать на казахском</span></label>
+          <label><input type="checkbox" name="q_care" value="relative" /> <span>Принимать оплату от родственника</span></label>
+          <label><input type="checkbox" name="q_care" value="door" /> <span>Занести заказ в квартиру</span></label>
+          <label><input type="checkbox" name="q_care" value="cash" /> <span>Принимать наличные</span></label>
+        </fieldset>
+        <label class="pt-field pt-wide"><span>Как вы решаете жалобы, возвраты и ошибки в заказе?</span><textarea name="q_complaints" rows="3" maxlength="2000" required data-min="50"></textarea><small class="pt-count" data-count="q_complaints"></small></label>
+        <label class="pt-field pt-wide"><span>Где посмотреть отзывы о вас? (2ГИС, Google, Instagram — необязательно)</span><input name="q_reviews" maxlength="300" placeholder="https://2gis.kz/…" /></label>
+      </section>
+
+      <!-- 6. Documents -->
+      <section class="pt-card" id="s-docs">
+        <h2>6. Документы</h2>
+        <p class="pt-help">PDF, JPG или PNG до 10 МБ. Файлы хранятся в закрытом хранилище: их видите только вы и администрация. Справку о регистрации ТОО и талон ИП можно бесплатно получить на <b>eGov.kz</b>.</p>
+        <div class="pt-docs">
+          <label class="pt-doc"><span data-ip="Талон о регистрации ИП (уведомление о начале деятельности)" data-too="Справка о государственной регистрации юридического лица">Документ о регистрации</span><input type="file" name="doc_reg" accept=".pdf,.jpg,.jpeg,.png" required /><small>обязательно</small></label>
+          <label class="pt-doc"><span>Удостоверение личности руководителя (обе стороны)</span><input type="file" name="doc_id" accept=".pdf,.jpg,.jpeg,.png" required /><small>обязательно</small></label>
+          <label class="pt-doc" data-licence><span>Лицензия (талон из elicense.kz)</span><input type="file" name="doc_licence" accept=".pdf,.jpg,.jpeg,.png" /><small>для аптек и медицины — обязательно</small></label>
+          <label class="pt-doc"><span>Справки о несудимости сотрудников, сертификаты, фото работ</span><input type="file" name="doc_extra" accept=".pdf,.jpg,.jpeg,.png" multiple /><small>необязательно, до 5 файлов</small></label>
+        </div>
+      </section>
+
+      <!-- 7. Consents & send -->
+      <section class="pt-card" id="s-send">
+        <h2>7. Согласия и отправка</h2>
+        <label class="pt-check"><input type="checkbox" name="consent_pd" required /> <span>Даю согласие на сбор и обработку персональных данных в соответствии с Законом РК «О персональных данных и их защите» от 21 мая 2013 года № 94-V — для рассмотрения заявки и работы на платформе.</span></label>
+        <label class="pt-check"><input type="checkbox" name="consent_true" required /> <span>Подтверждаю, что сведения достоверны, а документы — подлинные. Понимаю, что за недостоверные сведения заявка отклоняется, а партнёрство прекращается.</span></label>
+        <label class="pt-check"><input type="checkbox" name="consent_rules" required /> <span>Согласен(на) с правилами платформы: вежливое обслуживание пожилых клиентов, прозрачные цены, ответ на жалобы в течение 24 часов.</span></label>
+        <!-- honeypot: real people do not see it -->
+        <label class="pt-hp" aria-hidden="true">Не заполняйте это поле <input name="company_site" tabindex="-1" autocomplete="off" /></label>
+        <div class="pt-summary" id="ptSummary" aria-live="polite"></div>
+        <button type="submit" class="pt-btn pt-btn-big" id="ptSend">Отправить заявку на рассмотрение</button>
+        <p class="pt-msg" id="ptSendMsg" role="status"></p>
+        <p class="pt-help">Черновик сохраняется в этом браузере автоматически (кроме файлов).</p>
+      </section>
+    </form>
+
+    <section class="pt-card pt-done" id="ptDone" hidden>
+      <h2>Заявка отправлена</h2>
+      <p>Номер заявки: <b id="ptDoneId"></b>. Администрация проверит реквизиты и документы и ответит на <b id="ptDoneEmail"></b> в течение 3–5 рабочих дней. Статус виден в блоке «Вход для заявителя» выше.</p>
+    </section>
+  </main>
+
+  <footer class="pt-foot">
+    <span>INDEPENDENT · Órleu Hack 2026</span>
+    <a href="admin.html">Вход для администрации</a>
+  </footer>
+
+  <script src="vendor/supabase-2.45.4.js"></script>
+  <script src="supabase-config.js?v=202612041200"></script>
+  <script src="cities.js?v=202612041200"></script>
+  <script src="kzid.js?v=202612041200"></script>
+  <script src="partner.js?v=202612041200"></script>
+</body>
+</html>
