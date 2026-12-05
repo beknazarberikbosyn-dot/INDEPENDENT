@@ -414,6 +414,7 @@
   let kkRecOff = false;
   try { localStorage.removeItem("ind2.kkRecOff"); } catch (e) { /* ignore */ }
   const ANDROID = /Android/i.test(navigator.userAgent);
+  const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   let recFallback = false;
   // Of the recognizer's guesses, take the one that makes most sense (ties: the recognizer's own first choice)
   function bestHeard(parts, interim) {
@@ -426,7 +427,56 @@
     return best;
   }
   function recLang() { return state.lang === "kk" && !kkRecOff ? "kk-KZ" : "ru-RU"; }
+
+  // Server recognition (stt.js: ElevenLabs Scribe through Supabase) understands Kazakh on every phone
+  // and detects the language itself. Used when it is set up and online; otherwise the browser recognizer.
+  // supabase-config.js → stt: "always" (default) | "kazakh" (server only for ҚАЗ / no browser recognizer) | "off"
+  const sttCfg = () => (window.IND_SUPABASE && window.IND_SUPABASE.stt) || "always";
+  function useServer() {
+    if (!window.STT || !window.STT.ready()) return false;
+    // "kazakh": Russian stays on the free browser recognizer where it works well (Chrome, Android)
+    return sttCfg() === "kazakh" ? state.lang === "kk" || !SR || IOS : true;
+  }
+  const micErr = (code) => {
+    if (code === "not-allowed")
+      toast(L("Нет доступа к микрофону. Разрешите его в браузере (значок слева от адреса) или напишите текстом.", "Микрофонға рұқсат жоқ. Браузерде рұқсат беріңіз (мекенжай жанындағы белгі) не мәтінмен жазыңыз."), 5000);
+    else if (code === "audio-capture")
+      toast(L("Микрофон не найден. Проверьте, что он подключён.", "Микрофон табылмады. Қосулы екенін тексеріңіз."), 4500);
+    else
+      toast(L("Не получилось распознать. Нажмите микрофон и скажите ещё раз.", "Тану сәтсіз болды. Микрофонды басып, қайта айтыңыз."), 4500);
+  };
+  let srvRec = null;
+  function listenServer(btn) {
+    if (srvRec) { srvRec.stop(); return; }
+    stopSpeech();
+    hideSuggest();
+    const say = (ru, kk) => { if (state.screen === "home") setReply(L(ru, kk)); else setQuote(L(ru, kk)); };
+    const off = () => {
+      srvRec = null; listening = false;
+      btn.classList.remove("is-listening"); $("#wave").classList.remove("on");
+    };
+    listenBtn = btn;
+    srvRec = STT.record({
+      onStart() {
+        listening = true; btn.classList.add("is-listening"); $("#wave").classList.add("on");
+        say("Слушаю… говорите", "Тыңдап тұрмын… айтыңыз");
+      },
+      onSending() { $("#wave").classList.remove("on"); say("Распознаю…", "Танып жатырмын…"); }
+    });
+    srvRec.done.then((r) => {
+      off();
+      if (r && r.text) understand(r.text, true);
+      else if (state.screen === "home") setIdleHint();
+      else render();
+    }).catch((e) => {
+      off();
+      micErr(e.code);
+      if (state.screen === "home") setIdleHint(); else render();
+    });
+  }
+
   function listen(btn, retry) {
+    if (!retry && (srvRec || (!listening && useServer()))) return listenServer(btn);
     if (!SR) {
       toast(L("Этот браузер не распознаёт речь — напишите текстом (лучше всего Chrome).",
               "Бұл браузер сөзді танымайды — мәтінмен жазыңыз (Chrome жақсы)."), 4200);
@@ -2469,6 +2519,20 @@
   // dictation into a field: «Сказать голосом» next to names and addresses
   $$("[data-dictate]").forEach((b) => b.addEventListener("click", () => {
     const input = fld(b.dataset.dictate) || document.getElementById(b.dataset.dictate);
+    // server recognition: Kazakh names and addresses are spelled right on any phone
+    if (b._rec || useServer()) {
+      if (b._rec) { b._rec.stop(); return; }
+      stopSpeech();
+      b.classList.add("is-listening");
+      b._rec = STT.record({ maxMs: 20000 });
+      b._rec.done.then((r) => {
+        if (r && r.text) {
+          input.value = r.text.replace(/^./, (c) => c.toUpperCase()).replace(/[.。!?]+$/, "");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }).catch((e) => micErr(e.code)).then(() => { b._rec = null; b.classList.remove("is-listening"); });
+      return;
+    }
     if (!SR) { toast(L("Голосовой ввод недоступен в этом браузере — напишите текстом.", "Бұл браузерде дауыспен енгізу жоқ — мәтінмен жазыңыз.")); input.focus(); return; }
     const run = (lang) => {
       try {

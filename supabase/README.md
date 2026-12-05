@@ -64,3 +64,56 @@ changed form in the browser cannot store bad data:
 - Supabase sends only a few e-mails per hour with its own mail server.
   For real use, connect your own SMTP in **Authentication → SMTP Settings** (for example, Resend, Brevo or Mailgun).
 - 500 MB database, 1 GB files. A project with no activity for a week is paused; open the dashboard to resume it.
+
+# Speech recognition (ElevenLabs Scribe)
+
+The assistant's microphone can send the recorded phrase to the function
+[`functions/transcribe`](functions/transcribe/index.ts). The function adds the ElevenLabs key
+and returns the text. Scribe detects Russian and Kazakh itself, so Kazakh works on every phone,
+iPhone included. Without this setup, or when the server fails, the site uses the browser recognizer as before.
+
+**The ElevenLabs key is never in the site.** It is a Supabase secret that only the function can read.
+
+## Setup (about 10 minutes, no programs to install)
+
+1. Steps 1 and 5 above: a Supabase project, and its URL and anon key in [`../supabase-config.js`](../supabase-config.js).
+2. **SQL Editor → New query.** Paste all of [`stt.sql`](stt.sql) and click **Run**. These are the daily limits.
+3. **ElevenLabs → Developers → API Keys → Create key.** If ElevenLabs offers it, allow only
+   **Speech to Text** and set a credit limit for the key. Copy the key.
+4. **Supabase → Edge Functions → Secrets.** Add `ELEVENLABS_API_KEY` with this key.
+5. **Edge Functions → Deploy a new function → Via Editor.** Name: `transcribe`.
+   Replace the sample code with all of [`functions/transcribe/index.ts`](functions/transcribe/index.ts). Click **Deploy**.
+6. In the function's **Details / Settings**, turn **Verify JWT** off. The function checks the site's address
+   and its own limits instead.
+   With the Supabase CLI the same is: `supabase functions deploy transcribe --no-verify-jwt`.
+7. Commit and push `supabase-config.js`. Open the site, press the microphone and say «Маған нан мен сүт керек».
+   While the phrase is recognised, the screen shows «Распознаю…».
+
+## Settings
+
+In `supabase-config.js`, `stt`:
+
+- `"always"` (default): every phrase goes to the server.
+- `"kazakh"`: only Kazakh phrases and iPhones. Russian stays on the free browser recognizer in Chrome and on Android.
+  This costs about half as much.
+- `"off"`: the browser recognizer only.
+
+Optional secrets of the function:
+
+| Secret | Default | Meaning |
+|---|---|---|
+| `STT_PER_IP_DAY` | 300 | requests a day from one visitor |
+| `STT_PER_DAY` | 3000 | requests a day for the whole site |
+| `STT_MODEL` | `scribe_v2` | ElevenLabs model |
+| `STT_ORIGINS` | `https://beknazarberikbosyn-dot.github.io` | sites allowed to call the function (`localhost` is always allowed) |
+
+## What it costs and how it is protected
+
+- Scribe costs about $0.20 per hour of audio. Key terms (Kazakh commands, places and cities, under 100 words)
+  add about 20%. One phrase is about 5–7 s, so 1,000 phrases cost about $0.40.
+- Nothing is sent while nobody speaks. A phrase is at most 25 s (the function accepts up to 3 MB).
+- Limits: 15 requests a minute and 300 a day per visitor, 3,000 a day for the site. Over the limit the site
+  switches to the browser recognizer for an hour.
+- Only a hash of the visitor's address is stored, not the address.
+- Usage today, in the SQL Editor:
+  `select day, count(*) as visitors, sum(n) as requests from stt_usage group by day order by day desc;`
