@@ -17,8 +17,9 @@
 //   STT_PER_DAY         optional, default 3000 requests a day in total
 //   STT_ORIGINS         optional, comma-separated list of allowed sites
 
-const KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
-const MODEL = Deno.env.get("STT_MODEL") ?? "scribe_v2";
+// .trim(): a key pasted into Supabase often brings a line break along, and a header cannot hold one
+const KEY = (Deno.env.get("ELEVENLABS_API_KEY") ?? "").trim();
+const MODEL = (Deno.env.get("STT_MODEL") ?? "scribe_v2").trim();
 const PER_IP_DAY = Number(Deno.env.get("STT_PER_IP_DAY") ?? 300);
 const PER_DAY = Number(Deno.env.get("STT_PER_DAY") ?? 3000);
 const PER_IP_MINUTE = 15;
