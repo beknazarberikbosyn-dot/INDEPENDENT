@@ -955,6 +955,13 @@
   }
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // a round avatar: the user's photo if there is one, otherwise the first letter
+  function setAv(node, letter, photo) {
+    if (!node) return;
+    node.classList.toggle("has-photo", !!photo);
+    node.style.backgroundImage = photo ? `url("${photo}")` : "";
+    node.textContent = photo ? "" : letter;
+  }
 
   // Common action area: disabled service / over limit / confirm / done
   function actions(screen, service, sum, labels, onConfirm, doneText, extra) {
@@ -1439,8 +1446,8 @@
       const lock = $(`[data-lock="${k}"]`);
       lock.hidden = on; lock.textContent = L("выкл.", "өшір.");
     });
-    $("#famAv").textContent = first() ? first().av : "?";
-    $("#meAv").textContent = (userName().charAt(0) || "?").toUpperCase();
+    $("#menuFamAv").textContent = first() ? first().av : "?";
+    setAv($("#meAv"), (userName().charAt(0) || "?").toUpperCase(), profile().photo);
   }
 
   // «Едем домой» / «Едем по адресу»
@@ -1889,7 +1896,7 @@
   }
 
   function renderFamily() {
-    $("#famAv").textContent = (userName().charAt(0) || "?").toUpperCase();
+    setAv($("#famAv"), (userName().charAt(0) || "?").toUpperCase(), profile().photo);
     const pf = profile();
     const sum = $("#famProfile");
     sum.innerHTML = "";
@@ -2418,7 +2425,7 @@
     });
     fld("c0addr").value = (cs[0] && cs[0].addr) || "";
     c0Addr.load(cs[0] && cs[0].geo, fld("c0addr").value, false);
-    pfDraft = { lang: pf.lang || state.lang, role };
+    pfDraft = { lang: pf.lang || state.lang, role, photo: pf.photo || "" };
   }
   function pfRead() {
     const v = (n) => (fld(n) && fld(n).value || "").trim().replace(/\s+/g, " ");
@@ -2432,7 +2439,7 @@
     const homeGeo = homeAddr.value();
     return {
       role, name: v("name"), lang: pfDraft.lang, city: $("#pfCity").value, home: v("home"), flat: v("flat"),
-      homeGeo, homeApprox: !homeGeo && !!v("home"),
+      homeGeo, homeApprox: !homeGeo && !!v("home"), photo: pfDraft.photo || "",
       contacts: contacts.filter((c) => c.name)
     };
   }
@@ -2482,6 +2489,9 @@
     const self = role === "self";
     const T = {
       pfS1: self ? L("О вас", "Өзіңіз туралы") : L("Подопечный", "Қамқордағы адам"),
+      pfPhotoLbl: self ? L("Ваше фото", "Сіздің суретіңіз") : L("Фото подопечного", "Қамқордағы адамның суреті"),
+      pfPhotoHint: self ? L("Необязательно. По фото вас узнают таксист и мастер. Хранится только на этом телефоне.", "Міндетті емес. Суреттен сізді таксист пен шебер таниды. Тек осы телефонда сақталады.")
+        : L("Необязательно. По фото подопечного узнают таксист и мастер. Хранится только на этом телефоне.", "Міндетті емес. Суреттен оны таксист пен шебер таниды. Тек осы телефонда сақталады."),
       pfNameLbl: self ? L("Как к вам обращаться?", "Сізге қалай жүгінейік?") : L("Как зовут подопечного?", "Қамқордағы адамның аты кім?"),
       pfNameHint: self ? L("Например: Айгуль апа или Серик ага", "Мысалы: Әйгүл апа не Серік аға") : L("Так помощник будет к нему обращаться, например: Айгуль апа", "Көмекші оған осылай жүгінеді, мысалы: Әйгүл апа"),
       pfS2: self ? L("Ваш город", "Сіздің қалаңыз") : L("Город подопечного", "Қамқордағы адамның қаласы"),
@@ -2522,6 +2532,7 @@
     $("#pfNext").textContent = !ob ? L("Сохранить", "Сақтау") : pfStep < PF_STEPS - 1 ? L("Далее", "Келесі") : L("Готово", "Дайын");
     $("#pfDemo").hidden = !ob;
     $$("[data-pf-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pfLang === pfDraft.lang)));
+    renderPfPhoto();
     document.body.classList.toggle("is-onboarding", ob);
   }
   $$("[data-pf-lang]").forEach((b) => b.addEventListener("click", () => {
@@ -2547,7 +2558,7 @@
     e.preventDefault();
     if (onboarding()) {
       if (!pfCheck(pfStep)) return;
-      if (pfStep < PF_STEPS - 1) { pfStep++; renderProfile(); window.scrollTo(0, 0); const f = $(`[data-pf-step="${pfStep}"] input:not([type=hidden]), [data-pf-step="${pfStep}"] select`); if (f && f.offsetParent) f.focus(); return; }
+      if (pfStep < PF_STEPS - 1) { pfStep++; renderProfile(); window.scrollTo(0, 0); const f = $(`[data-pf-step="${pfStep}"] input:not([type=hidden]):not([type=file]), [data-pf-step="${pfStep}"] select`); if (f && f.offsetParent) f.focus(); return; }
       const data = pfRead();
       pfSave(data);
       pfDraft = null; pfStep = 0;
@@ -2573,6 +2584,43 @@
     pfSave(Object.assign({}, DEMO_PROFILE, { lang: state.lang, city: state.settings.city, contacts: DEMO_PROFILE.contacts.map((c) => Object.assign({}, c)) }));
     pfDraft = null; pfStep = 0; go("home");
   });
+  /* ---- The user's photo: cropped to a square and shrunk to a 320 px JPEG on the phone itself,
+     kept only in this browser (localStorage, ~20–40 KB); nothing is uploaded ---- */
+  function photoFrom(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || (file.type && !/^image\//.test(file.type))) return reject(new Error("not an image"));
+      const url = URL.createObjectURL(file), img = new Image();
+      const done = () => URL.revokeObjectURL(url);
+      img.onload = () => {
+        const w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h), S = 320;
+        const c = document.createElement("canvas");
+        c.width = c.height = S;
+        // portrait photos: keep the upper part, where the face usually is
+        c.getContext("2d").drawImage(img, (w - side) / 2, h > w ? (h - side) * 0.3 : 0, side, side, 0, 0, S, S);
+        done();
+        resolve(c.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => { done(); reject(new Error("bad image")); };
+      img.src = url;
+    });
+  }
+  const PERSON_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20.5c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function renderPfPhoto() {
+    const p = pfDraft && pfDraft.photo, av = $("#pfPhotoAv");
+    av.classList.toggle("has-photo", !!p);
+    av.style.backgroundImage = p ? `url("${p}")` : "";
+    av.innerHTML = p ? "" : PERSON_SVG;
+    $("#pfPhotoDel").hidden = !p;
+  }
+  ["#pfPhotoCam", "#pfPhotoFile"].forEach((sel) => $(sel).addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    photoFrom(f).then((p) => { pfDraft.photo = p; $("#pfError").hidden = true; renderPfPhoto(); })
+      .catch(() => { const er = $("#pfError"); er.textContent = L("Не получилось открыть фото. Попробуйте другое.", "Суретті ашу мүмкін болмады. Басқасын көріңіз."); er.hidden = false; });
+  }));
+  $("#pfPhotoDel").addEventListener("click", () => { pfDraft.photo = ""; renderPfPhoto(); });
+
   // dictation into a field: «Сказать голосом» next to names and addresses
   $$("[data-dictate]").forEach((b) => b.addEventListener("click", () => {
     const input = fld(b.dataset.dictate) || document.getElementById(b.dataset.dictate);

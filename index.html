@@ -332,6 +332,18 @@
           <fieldset class="pf-step" data-pf-step="1">
             <legend class="sec" id="pfS1">О вас</legend>
             <div class="card pf-card">
+              <div class="pf-field pf-photo">
+                <span id="pfPhotoLbl">Ваше фото</span>
+                <div class="pf-photo-row">
+                  <span class="pf-photo-av" id="pfPhotoAv" aria-hidden="true"></span>
+                  <div class="pf-photo-btns">
+                    <label class="btn-sub pf-photo-btn"><input type="file" id="pfPhotoCam" accept="image/*" capture="user" /><span data-i18n="pf.photoCam">Сделать фото</span></label>
+                    <label class="btn-sub pf-photo-btn"><input type="file" id="pfPhotoFile" accept="image/*" /><span data-i18n="pf.photoFile">Выбрать из галереи</span></label>
+                    <button type="button" class="pf-photo-del" id="pfPhotoDel" hidden data-i18n="pf.photoDel">Убрать фото</button>
+                  </div>
+                </div>
+                <small class="pf-hint" id="pfPhotoHint">Необязательно. По фото вас узнают таксист и мастер. Хранится только на этом телефоне.</small>
+              </div>
               <label class="pf-field">
                 <span id="pfNameLbl">Как к вам обращаться?</span>
                 <span class="pf-input"><input id="pfName" name="name" autocomplete="given-name" required maxlength="40" /><button type="button" class="pf-mic" data-dictate="pfName" aria-label="Сказать голосом" data-i18n-aria="pf.dictate"></button></span>
@@ -448,7 +460,7 @@
       <button type="button" class="menu-item" data-menu-go="services"><span class="menu-ico m-serv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l4 4L9 19H5v-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span><b data-i18n="cat.services">Услуги</b><small data-i18n="cat.services.d">Мастер на дом</small></span></button>
       <button type="button" class="menu-item" data-menu-go="type"><span class="menu-ico m-type"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><span><b data-i18n="type.toggle">Написать текстом</b><small data-i18n="menu.typeD">Если неудобно говорить</small></span></button>
       <button type="button" class="menu-item" data-menu-go="profile"><span class="menu-ico m-me" id="meAv">А</span><span><b data-i18n="pf.link">Мои данные</b><small data-i18n="menu.profileD">Имя, адрес, близкие</small></span></button>
-      <button type="button" class="menu-item" data-menu-go="family"><span class="menu-ico m-fam" id="famAv">М</span><span><b data-i18n="family.link">Режим родственника</b><small data-i18n="menu.familyD">Лимиты и подстраховка</small></span></button>
+      <button type="button" class="menu-item" data-menu-go="family"><span class="menu-ico m-fam" id="menuFamAv">М</span><span><b data-i18n="family.link">Режим родственника</b><small data-i18n="menu.familyD">Лимиты и подстраховка</small></span></button>
       <a class="menu-item" href="partner.html"><span class="menu-ico m-org"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6M3 20h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span><b data-i18n="menu.partner">Для организаций</b><small data-i18n="menu.partnerD">ТОО и ИП: стать партнёром</small></span></a>
       <button type="button" class="btn-ghost menu-close" id="menuClose" data-i18n="menu.close">Закрыть меню</button>
     </div>

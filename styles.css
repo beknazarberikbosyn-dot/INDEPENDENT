@@ -788,6 +788,21 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
 .pf-mic.is-listening { animation: pulse 1.2s ease-in-out infinite; }
 .pf-hint { font-size: 14px; font-weight: 600; color: var(--muted); }
 .pf-short { max-width: 180px; }
+/* registration: the user's photo */
+.pf-photo-row { display: flex; align-items: center; gap: 16px; }
+.pf-photo-av {
+  flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--cream) center / cover no-repeat; color: var(--muted); box-shadow: inset 0 0 0 2px var(--line);
+}
+.pf-photo-av svg { width: 46px; height: 46px; }
+.pf-photo-av.has-photo { box-shadow: 0 0 0 4px var(--yellow); }
+.pf-photo-btns { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.pf-photo-btn { position: relative; padding: 12px 10px; font-size: 16px; text-align: center; cursor: pointer; }
+.pf-photo-btn:focus-within { border-color: var(--g800); box-shadow: 0 0 0 4px rgba(242,181,49,.35); }
+.pf-field .pf-photo-btn input[type="file"] { position: absolute; inset: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; overflow: hidden; }
+.pf-photo-del { justify-self: start; padding: 4px 2px; font-weight: 700; font-size: 15px; color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+/* avatars with the user's photo (menu, relative mode) */
+.av.has-photo, .menu-ico.has-photo { background-size: cover; background-position: center; color: transparent; }
 .pf-contact-t { font-size: 15px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #6b5a3a; }
 .pf-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pf-seg button { padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 18px; }
