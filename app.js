@@ -48,6 +48,8 @@
     services: { kind: "plumber", status: "draft", quote: null }
   };
   const save = () => { store.set("settings", state.settings); store.set("log", state.log.slice(0, 30)); };
+  // an approval request lives only while the page is open: after a reload the order itself is gone
+  state.log.forEach((x) => { if (x.kind === "approval" && x.status === "pending") x.status = "cancelled"; });
 
   const L = (ru, kk) => (state.lang === "kk" ? kk : ru);
   const t = (key) => {
@@ -804,7 +806,7 @@
       return reply(L(`Показываю, как добраться: ${DEST[state.route.dest].chip.ru.toLowerCase()}.`, `Қалай жетуге болатынын көрсетемін: ${DEST[state.route.dest].chip.kk.toLowerCase()}.`), "route");
     }
     if (cat === "taxi") {
-      if (state.taxi.status === "done" || state.taxi.status === "pending") return reply(L("Поездка уже идёт. Сначала отмените её.", "Сапар жүріп жатыр. Алдымен оны болдырмаңыз."), "taxi");
+      if (state.taxi.status === "done" || state.taxi.status === "pending") return taxiBusyReply();
       Object.assign(state.taxi, { dest: dest || "home", status: "draft", quote });
       const q = taxiQuote(state.taxi.dest);
       // own addresses: price / time differ, so the voice says a fixed phrase (recorded clip) and the screen shows the numbers
@@ -859,29 +861,58 @@
   }
 
   function addLog(entry) {
-    state.log.unshift(Object.assign({ time: Date.now() }, entry));
+    const x = Object.assign({ time: Date.now() }, entry);
+    state.log.unshift(x);
     save();
+    return x;
   }
 
-  // Send an over-limit order to the first relative for approval.
+  // Send an over-limit order to the first relative for approval. The order waits until the relative
+  // presses «Одобрить» or «Отклонить» («Режим родственника» → «Запросы пользователя»); nothing is approved by itself.
   function requestApproval(screen, label, sum, onApproved) {
     const c = first();
-    const entry = { kind: "approval", ru: `${label.ru} — ${money(sum)}`, kk: `${label.kk} — ${money(sum)}`, status: "pending", screen };
-    addLog(entry);
+    const entry = addLog({ kind: "approval", ru: `${label.ru} — ${money(sum)}`, kk: `${label.kk} — ${money(sum)}`, status: "pending", screen });
     state[screen].status = "pending";
-    pendingApprovals.set(entry.time, () => { entry.status = "ok"; save(); onApproved(); });
+    pendingApprovals.set(entry.time, { entry, screen, ok: onApproved });
     reply(L(`Отправила ${c.short.ru} на подтверждение.`, `${c.short.kk} растауға жібердім.`));
     render();
-    // Demo: the relative approves after a few seconds if nobody approves in relative mode first
-    setTimeout(() => approve(entry.time, true), 5000);
   }
   const pendingApprovals = new Map();
-  function approve(id, auto) {
-    const fn = pendingApprovals.get(id);
-    if (!fn) return;
+  // a new taxi request while one is under way or still waiting for the relative
+  function taxiBusyReply() {
+    if (state.taxi.status === "pending")
+      return reply(L(`Такси ждёт подтверждения от ${first().name}. Запрос можно отменить на экране такси.`, `Такси ${first().name} растауын күтіп тұр. Сұрауды такси экранында болдырмауға болады.`), "taxi");
+    return reply(L("Поездка уже идёт. Сначала отмените её.", "Сапар жүріп жатыр. Алдымен оны болдырмаңыз."), "taxi");
+  }
+  // a decision ends the request: the order goes ahead (approved) or goes back to a draft (declined / cancelled)
+  function settleApproval(id, status) {
+    const p = pendingApprovals.get(id);
+    if (!p) return null;
     pendingApprovals.delete(id);
-    if (auto) toast(L(`${first().name} ${verb(first(), "одобрила")} заказ`, `${first().name} тапсырысты мақұлдады`));
-    fn();
+    p.entry.status = status;
+    if (status !== "ok" && state[p.screen].status === "pending") state[p.screen].status = "draft";
+    save();
+    return p;
+  }
+  function approve(id) {
+    const p = settleApproval(id, "ok");
+    if (!p) return;
+    toast(L(`${first().name} ${verb(first(), "одобрила")} заказ`, `${first().name} тапсырысты мақұлдады`));
+    p.ok();
+    render();
+  }
+  function decline(id) {
+    if (!settleApproval(id, "declined")) return;
+    toast(L(`${first().name} ${verb(first(), "отклонила")} заказ. Можно выбрать другой или позвонить ${first().short.ru}`,
+      `${first().name} тапсырысты қабылдамады. Басқасын таңдауға немесе ${first().short.kk} қоңырау шалуға болады`), 4200);
+    render();
+  }
+  // the user changed their mind while waiting
+  function cancelApproval(screen) {
+    const id = [...pendingApprovals.keys()].find((k) => pendingApprovals.get(k).screen === screen);
+    if (id != null) settleApproval(id, "cancelled");
+    else if (state[screen].status === "pending") state[screen].status = "draft";
+    toast(L("Запрос отменён", "Сұрау болдырылмады"));
     render();
   }
 
@@ -940,7 +971,11 @@
       return;
     }
     if (st === "done") { a.append(box("done-box", doneText)); if (extra) a.append(extra); return; }
-    if (st === "pending") { a.append(box("wait-box", L(`Ждём подтверждения от ${first().name}…`, `${first().name} растауын күтудеміз…`))); return; }
+    if (st === "pending") {
+      a.append(box("wait-box", L(`Ждём подтверждения от ${first().name}…`, `${first().name} растауын күтудеміз…`)));
+      a.append(btn("btn-sub wait-cancel", L("Отменить запрос", "Сұрауды болдырмау"), () => cancelApproval(screen)));
+      return;
+    }
     const urgent = !!labels.urgent;
     const over = limitNote(screen, sum, urgent);
     const confirmThen = (fn) => () => (labels.ask ? askConfirm(Object.assign({ kind: screen }, labels.ask), fn) : fn());
@@ -1732,7 +1767,7 @@
   const dist = (m) => (m < 950 ? L(`${Math.max(50, Math.round(m / 50) * 50)} м`, `${Math.max(50, Math.round(m / 50) * 50)} м`) : L(`${(m / 1000).toFixed(1).replace(".", ",")} км`, `${(m / 1000).toFixed(1).replace(".", ",")} км`));
   function askPlace(pl, screen, quote) {
     if (screen === "taxi" && (state.taxi.status === "done" || state.taxi.status === "pending"))
-      return reply(L("Поездка уже идёт. Сначала отмените её.", "Сапар жүріп жатыр. Алдымен оны болдырмаңыз."), "taxi");
+      return taxiBusyReply();
     const wait = L("Ищу ближайшее место…", "Ең жақын орынды іздеп жатырмын…");
     if (state.screen === "home") setReply(wait); else toast(wait);
     const np = nearPt();
@@ -1773,7 +1808,7 @@
   }
   function askAddress(q, screen, quote) {
     if (screen === "taxi" && (state.taxi.status === "done" || state.taxi.status === "pending"))
-      return reply(L("Поездка уже идёт. Сначала отмените её.", "Сапар жүріп жатыр. Алдымен оны болдырмаңыз."), "taxi");
+      return taxiBusyReply();
     const wait = L("Ищу адрес…", "Мекенжайды іздеп жатырмын…");
     if (state.screen === "home") setReply(wait); else toast(wait);
     GEOX.search(q, state.settings.city).then((res) => {
@@ -1896,7 +1931,7 @@
 
     const sf = $("#famSafety");
     sf.innerHTML = "";
-    sf.append(el("div", "row", `<div class="row-txt"><b>${esc(L("Сверх лимита — запрос мне", "Лимиттен асса — маған сұрау"))}</b><small>${esc(L("Заказ не блокируется: вам приходит уведомление, и он ждёт вашего «Одобрить»", "Тапсырыс бұғатталмайды: сізге хабарлама келеді, «Мақұлдау» күтеді"))}</small></div><span class="log-ok">✓</span>`));
+    sf.append(el("div", "row", `<div class="row-txt"><b>${esc(L("Сверх лимита — запрос мне", "Лимиттен асса — маған сұрау"))}</b><small>${esc(L("Заказ не блокируется: вам приходит уведомление, и он ждёт вашего «Одобрить» или «Отклонить»", "Тапсырыс бұғатталмайды: сізге хабарлама келеді, «Мақұлдау» не «Қабылдамау» күтеді"))}</small></div><span class="log-ok">✓</span>`));
     sf.append(el("div", "row", `<div class="row-txt"><b>${esc(L("Резерв на срочные поездки", "Шұғыл сапарларға қор"))}</b><small>${esc(L(`${money(reserve())} из лимита не тратятся на продукты и услуги, только на поездки к врачу`, `Лимиттен ${money(reserve())} азық-түлікке, қызметке жұмсалмайды — тек дәрігерге сапарға`))}</small></div><button type="button" class="pill-btn" id="reserveEdit">${esc(L("Изменить", "Өзгерту"))}</button>`));
     $("#reserveEdit").addEventListener("click", () => { const b = $("#reserveBox"); b.hidden = !b.hidden; });
     sf.append(toggleRow(L(`Видеть заказы: ${userName()}`, `Тапсырыстарды көру: ${userName()}`), L(`Только если ${userName()} не против`, `Тек ${userName()} келіссе ғана`), st.seeOrders, (v) => { st.seeOrders = v; save(); renderFamily(); }));
@@ -1914,7 +1949,13 @@
       const row = el("div", "row");
       const time = new Date(x.time).toLocaleTimeString(state.lang === "kk" ? "kk-KZ" : "ru-RU", { hour: "2-digit", minute: "2-digit" });
       row.append(el("div", "row-txt", `<b>${esc(L(x.ru, x.kk))}</b><small>${esc(time)}</small>`));
-      if (x.status === "pending" && pendingApprovals.has(x.time)) row.append(btn("mini-btn", L("Одобрить", "Мақұлдау"), () => approve(x.time)));
+      if (x.status === "pending" && pendingApprovals.has(x.time)) {
+        const bs = el("div", "row-btns");
+        bs.append(btn("mini-btn", L("Одобрить", "Мақұлдау"), () => approve(x.time)), btn("mini-btn no", L("Отклонить", "Қабылдамау"), () => decline(x.time)));
+        row.append(bs);
+      }
+      else if (x.status === "declined") row.append(el("span", "log-no", esc(L("Отклонено", "Қабылданбады"))));
+      else if (x.status === "cancelled") row.append(el("span", "log-off", esc(L("Отменено", "Болдырылмады"))));
       else if (x.status === "pending" && x.kind === "enable") row.append(btn("mini-btn", L("Включить", "Қосу"), () => { st.services[x.service] = true; x.status = "ok"; save(); renderFamily(); }));
       else if (x.status === "ok") row.append(el("span", "log-ok", "✓"));
       lg.append(row);
