@@ -1977,15 +1977,31 @@
     svgEl("path", { d: O.d, class: "kz-shadow", transform: "translate(7 10)" }, svg);
     svgEl("path", { d: O.d, class: "kz-land" }, svg);
     const pins = svgEl("g", { class: "kz-pins" }, svg);
-    CITY_IDS.filter((id) => id !== cur).concat([cur]).forEach((id) => {
+    const ids = CITY_IDS.filter((id) => cityOf(id));
+    // labels: the chosen city first, then in list order (bigger cities first); a label that would
+    // cover an earlier one or another dot is left out — the dot and the list below still name the city
+    const boxes = [], shown = {};
+    [cur].concat(ids.filter((id) => id !== cur)).forEach((id) => {
+      const c = cityOf(id), on = id === cur, [x, y] = c.xy, [dx, dy, anchor] = c.label;
+      const fs = on ? 40 : 31, w = L(c.name.ru, c.name.kk).length * fs * 0.6;
+      const x0 = x + dx - (anchor === "end" ? w : anchor === "middle" ? w / 2 : 0), y1 = y + dy + fs * 0.2;
+      const b = [x0 - 4, y1 - fs * 0.95, x0 + w + 4, y1 + 2];
+      const hit = (q) => !(q[2] < b[0] || q[0] > b[2] || q[3] < b[1] || q[1] > b[3]);
+      const dotHit = ids.some((o) => o !== id && hit([cityOf(o).xy[0] - 9, cityOf(o).xy[1] - 9, cityOf(o).xy[0] + 9, cityOf(o).xy[1] + 9]));
+      if (!on && (boxes.some(hit) || dotHit)) return;
+      boxes.push(b); shown[id] = true;
+    });
+    ids.filter((id) => id !== cur).concat([cur]).forEach((id) => {
       const c = cityOf(id);
-      if (!c) return;
       const on = id === cur, [x, y] = c.xy, [dx, dy, anchor] = c.label;
+      // tap area: up to 44, but not over a close neighbour (Караганда / Темиртау, Костанай / Рудный)
+      const near = Math.min(...ids.filter((o) => o !== id).map((o) => Math.hypot(cityOf(o).xy[0] - x, cityOf(o).xy[1] - y)));
       const g = svgEl("g", { class: "kz-pin" + (on ? " on" : ""), transform: `translate(${x} ${y})` }, pins);
       g.addEventListener("click", () => onPick(id));
-      svgEl("circle", { r: 44, class: "kz-hit" }, g);
+      svgEl("circle", { r: Math.max(12, Math.min(44, near / 2)), class: "kz-hit" }, g);
       if (on) svgEl("circle", { r: 16, class: "kz-halo" }, g);
-      svgEl("circle", { r: on ? 15 : 10, class: "kz-dot" }, g);
+      svgEl("circle", { r: on ? 15 : near < 30 ? 8 : 10, class: "kz-dot" }, g);
+      if (!shown[id]) return;
       const tx = svgEl("text", { x: dx, y: dy, "text-anchor": anchor, class: "kz-name" }, g);
       tx.textContent = L(c.name.ru, c.name.kk);
     });
