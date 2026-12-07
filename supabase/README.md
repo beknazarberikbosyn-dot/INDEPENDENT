@@ -61,10 +61,10 @@ changed form in the browser cannot store bad data:
 
 ## Face check (demo): deleting the face photos
 
-`partner.html` can attach two small face photos to an application (the demo face check, see `facecheck.js`).
-The applicant agrees that they are deleted after the decision: `admin.html` deletes them after «Одобрить» / «Отклонить»
-or with «Удалить фото лица». For that the database needs one more rule (already in `schema.sql`; if your project
-was set up before, run only this in **SQL Editor**):
+Since 8 Dec 2026 the demo face check (`facecheck.js`) sends **no photos**: only the result goes into
+`self_check.face`, so nothing has to be deleted and this rule is optional. It is kept for applications sent
+before that, whose two small face photos `admin.html` deletes after «Одобрить» / «Отклонить» or with «Удалить фото лица»
+(already in `schema.sql`; to add it to an existing project, run only this in **SQL Editor**):
 
 ```sql
 drop policy if exists "partner docs: admin deletes face photos" on storage.objects;

@@ -211,7 +211,7 @@
     need(files("doc_extra").length <= 5, "Дополнительных файлов — не больше 5", F("doc_extra"));
     need(F("consent_pd").checked && F("consent_true").checked && F("consent_rules").checked, "Отметьте все согласия", F("consent_pd"));
 
-    // demo face check (facecheck.js): result + two face crops, only with the applicant's consent
+    // demo face check (facecheck.js): only the result goes into the application, the face photos stay on the device
     const face = window.PartnerFace ? window.PartnerFace.result() : { check: { status: "not_done" }, files: [] };
     const b = lf === "too" ? K.binInfo(bin) : null, rd = val("reg_date") ? new Date(val("reg_date") + "T00:00:00Z") : null;
     const row = {
@@ -236,7 +236,28 @@
       },
       consent_pd: F("consent_pd").checked, consent_true: F("consent_true").checked, consent_rules: F("consent_rules").checked
     };
-    return { errs, row, files: { reg: files("doc_reg"), id: files("doc_id"), licence: files("doc_licence"), extra: files("doc_extra"), face: face.files } };
+    return { errs, row, files: { reg: files("doc_reg"), id: files("doc_id"), licence: files("doc_licence"), extra: files("doc_extra") } };
+  }
+
+  // photos of documents are made smaller on the phone before upload (a camera shot is 3–10 MB,
+  // 2000 px JPEG is ~0.3–0.6 MB and still easy to read); PDFs and small files are sent as they are
+  function shrink(f) {
+    if (!/^image\/(jpeg|png)$/.test(f.type) || f.size < 600 * 1024) return Promise.resolve(f);
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(f), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);   // transparent PNG → white, not black
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob((b) => resolve(b && b.size < f.size ? new File([b], f.name.replace(/\.(png|jpe?g)$/i, "") + ".jpg", { type: "image/jpeg" }) : f), "image/jpeg", 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(f); };
+      img.src = url;
+    });
   }
 
   // database errors in plain words
@@ -277,7 +298,8 @@
       msg(out, "Загружаю документы…");
       const appKey = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
       const docs = [];
-      const up = async (kind, f, i) => {
+      const up = async (kind, f0, i) => {
+        const f = await shrink(f0);
         const safe = f.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
         const path = `${user.id}/${appKey}/${kind}${i != null ? "-" + (i + 1) : ""}-${safe}`;
         const r = await sb.storage.from("partner-docs").upload(path, f, { contentType: f.type || undefined, upsert: false });
@@ -288,7 +310,6 @@
       for (const f of files.id) await up("id", f);
       for (const f of files.licence) await up("licence", f);
       for (let i = 0; i < files.extra.length; i++) await up("extra", files.extra[i], i);
-      for (const x of files.face) await up(x.kind, x.file);
       msg(out, "Отправляю заявку…");
       row.docs = docs;
       row.applicant_email = user.email;
@@ -357,8 +378,9 @@
       const fl = Array.from($('input[type="file"]', f).files || []);
       try {
         const docs = [];
-        for (const file of fl) {
-          if (file.size > 10 * 1024 * 1024) throw new Error("size");
+        for (const file0 of fl) {
+          if (file0.size > 10 * 1024 * 1024) throw new Error("size");
+          const file = await shrink(file0);
           const path = `${user.id}/${id}/reply-${Date.now()}-${file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60)}`;
           const u = await sb.storage.from("partner-docs").upload(path, file, { contentType: file.type || undefined });
           if (u.error) throw u.error;

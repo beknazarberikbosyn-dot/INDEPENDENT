@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="partner.css?v=202612071200" />
+  <link rel="stylesheet" href="partner.css?v=202612081200" />
 </head>
 <body class="pt">
   <header class="pt-top">
@@ -197,7 +197,7 @@
         <!-- Face check (demo): runs in the browser, see facecheck.js -->
         <div class="pt-fcheck" id="ptFace">
           <h3>Сверка лица руководителя <span class="pt-badge">демо</span></h3>
-          <p class="pt-help">Сравним лицо на удостоверении с селфи с камеры, чтобы убедиться, что заявку подаёт сам руководитель. Сверка идёт на вашем устройстве: в заявку попадут только два фото лица и процент сходства. Это подсказка для администрации, решение принимает человек.</p>
+          <p class="pt-help">Сравним лицо на удостоверении с селфи с камеры, чтобы убедиться, что заявку подаёт сам руководитель. Сверка идёт на вашем устройстве, фото лица никуда не отправляются: в заявку попадёт только результат и процент сходства. Это подсказка для администрации, решение принимает человек.</p>
           <ol class="pt-face-steps">
             <li>
               <b>Фото лица на удостоверении</b>
@@ -212,7 +212,7 @@
               <small class="pt-note" id="ptFaceIdInfo" aria-live="polite"></small>
             </li>
             <li>
-              <label class="pt-check"><input type="checkbox" id="ptFaceConsent" /> <span>Согласен(на) на обработку фото моего лица для сверки с удостоверением в соответствии с Законом РК «О персональных данных и их защите». Фото лица хранятся вместе с заявкой и удаляются после решения по ней. Сверка — демо-версия.</span></label>
+              <label class="pt-check"><input type="checkbox" id="ptFaceConsent" /> <span>Согласен(на) на обработку фото моего лица для сверки с удостоверением в соответствии с Законом РК «О персональных данных и их защите». Фото лица обрабатываются только на этом устройстве и не сохраняются: в заявку попадёт только результат сверки. Сверка — демо-версия.</span></label>
             </li>
             <li>
               <b>Селфи с камеры</b>
@@ -259,7 +259,7 @@
   <script src="supabase-config.js?v=202612052300"></script>
   <script src="cities.js?v=202612041200"></script>
   <script src="kzid.js?v=202612041200"></script>
-  <script src="facecheck.js?v=202612071200"></script>
-  <script src="partner.js?v=202612071200"></script>
+  <script src="facecheck.js?v=202612081300"></script>
+  <script src="partner.js?v=202612081200"></script>
 </body>
 </html>

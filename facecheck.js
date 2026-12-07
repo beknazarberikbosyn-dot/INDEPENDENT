@@ -4,8 +4,8 @@
      run by the Human library 3.3.6 (Vladimir Mandic, MIT) — vendor/human
    - face "fingerprint" (128 numbers): dlib face recognition ResNet (Davis King, public domain; 99.38% on LFW),
      run by face-api 1.7.15 (Vladimir Mandic, MIT) — vendor/face-api
-   All files are kept in this site (no CDN). Only when the application is sent do the two face crops and
-   the result go to Supabase (private bucket, with the other documents). A hint for the administrator, not proof. */
+   All files are kept in this site (no CDN). The face photos never leave the device: only the result
+   (match / no match, similarity, blink) goes into the application. A hint for the administrator, not proof. */
 (function () {
   "use strict";
 
@@ -112,7 +112,7 @@
   const setInfo = (el, text, cls) => { el.textContent = text; el.className = "pt-note" + (cls ? " " + cls : ""); };
   function refresh() {
     go.disabled = !state.id || !consent.checked || state.busy;
-    go.textContent = state.selfie ? "Пройти сверку ещё раз" : "Пройти сверку";
+    go.textContent = state.status === "match" || state.status === "no_match" ? "Пройти сверку ещё раз" : "Пройти сверку";
     skip.hidden = state.status === "match" || state.status === "skipped";
   }
 
@@ -235,11 +235,19 @@
     const pct = percent(d);
     out.hidden = false;
     out.className = "pt-face-result " + (state.status === "match" ? "ok" : "bad");
-    out.innerHTML = `<div class="pt-face-pair"><figure><img src="${state.id.url}" alt=""><figcaption>Удостоверение</figcaption></figure>
-      <figure><img src="${state.selfie.url}" alt=""><figcaption>Камера</figcaption></figure></div>
-      <p><b>${state.status === "match" ? "Лицо совпадает с удостоверением ✓" : "Не похоже на фото в удостоверении"}</b> · сходство ${pct}%</p>
+    out.innerHTML = `<p><b>${state.status === "match" ? "Лицо совпадает с удостоверением ✓" : "Не похоже на фото в удостоверении"}</b> · сходство ${pct}%</p>
+      <p class="pt-face-wiped">Фото лица и селфи удалены сразу после сверки ✓</p>
       ${state.status === "match" ? "" : "<p class=\"pt-help\">Сфотографируйте удостоверение ещё раз при хорошем свете или повторите селфи. Если не получается — нажмите «Пропустить», заявку проверит администратор.</p>"}`;
+    wipe();
     refresh();
+  }
+  // the verdict is made: the face pictures are dropped from the page right away. Only the ID face's
+  // 128 numbers stay in memory until the page is closed, so «Пройти сверку ещё раз» works without a new photo
+  function wipe() {
+    if (state.id) { state.id.blob = null; state.id.url = null; }
+    state.selfie = null;
+    idImg.removeAttribute("src"); idImg.hidden = true;
+    if (state.id) setInfo(idInfo, "Лицо на удостоверении найдено ✓ (фото удалено после сверки)", "ok");
   }
   // distance 0.3 → 100%, 0.5 (threshold) → 67%, 0.6 → 50%, 0.9 → 0%
   const percent = (d) => Math.round(100 * Math.max(0, Math.min(1, (0.9 - d) / 0.6)));
@@ -280,10 +288,8 @@
           blink: state.blink, consent: consent.checked, demo: true,
           model: "BlazeFace + FaceMesh (Google MediaPipe) via Human 3.3.6; dlib ResNet via face-api 1.7.15"
         },
-        files: done ? [
-          { kind: "face_id", file: new File([state.id.blob], "face-id.jpg", { type: "image/jpeg" }) },
-          { kind: "face_selfie", file: new File([state.selfie.blob], "face-selfie.jpg", { type: "image/jpeg" }) }
-        ] : []
+        // the face photos never leave the device: only the result above goes into the application
+        files: []
       };
     },
     // for tests: compare two image files without the camera

@@ -88,7 +88,7 @@
     const fc = (a.self_check || {}).face || { status: "not_done" };
     const pct = fc.similarity != null ? ` · сходство ${Math.round(fc.similarity * 100)}%` : "";
     if (fc.status === "match") add(true, "Сверка лица (демо): совпадает с удостоверением", (fc.blink ? "моргнул(а) в камеру" : "") + pct);
-    else if (fc.status === "no_match") add(false, "Сверка лица (демо): не похоже на удостоверение", "сравните фото сами" + pct, true);
+    else if (fc.status === "no_match") add(false, "Сверка лица (демо): не похоже на удостоверение", "уточните у заявителя" + pct, true);
     else add(false, fc.status === "skipped" ? "Сверка лица пропущена заявителем" : "Сверку лица не проходили", "сравните удостоверение с данными вручную", true);
     const secs = (a.self_check || {}).seconds_on_form;
     if (secs != null && secs < 180) add(false, "Форма заполнена очень быстро", `${Math.round(secs / 60)} мин`, true);
@@ -204,7 +204,7 @@
     const st = { match: "совпадает", no_match: "не похоже", skipped: "пропущена", not_done: "не проходили" }[(fc || {}).status] || "—";
     return `<h3 class="ad-sec">Сверка лица <span class="pt-badge">демо</span></h3>
       <p class="pt-help">Результат: <b>${esc(st)}</b>${fc && fc.similarity != null ? ` · сходство ${Math.round(fc.similarity * 100)}%` : ""}${fc && fc.blink ? " · моргание в камеру ✓" : ""}.
-        Сверка считалась в браузере заявителя, её можно подделать — сравните фото сами.</p>
+        Фото лица не сохраняются: сверка прошла на устройстве заявителя, сюда пришёл только результат. Его можно подделать, поэтому это подсказка, а не доказательство.</p>
       ${faces.length ? `<div class="ad-faces">${faces.map((x) => `<figure><img alt="" data-face="${esc(x.path)}"><figcaption>${esc(DOC[x.kind])}</figcaption></figure>`).join("")}</div>
       <button type="button" class="pt-link" id="adFaceDel">Удалить фото лица</button> <small class="pt-msg" id="adFaceMsg"></small>` : ""}`;
   }
