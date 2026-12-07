@@ -211,6 +211,8 @@
     need(files("doc_extra").length <= 5, "Дополнительных файлов — не больше 5", F("doc_extra"));
     need(F("consent_pd").checked && F("consent_true").checked && F("consent_rules").checked, "Отметьте все согласия", F("consent_pd"));
 
+    // demo face check (facecheck.js): result + two face crops, only with the applicant's consent
+    const face = window.PartnerFace ? window.PartnerFace.result() : { check: { status: "not_done" }, files: [] };
     const b = lf === "too" ? K.binInfo(bin) : null, rd = val("reg_date") ? new Date(val("reg_date") + "T00:00:00Z") : null;
     const row = {
       legal_form: lf, bin, name: val("name"), reg_date: val("reg_date"), oked: K.oked(val("oked")), extra_oked: val("extra_oked") || null,
@@ -229,11 +231,12 @@
       self_check: {
         id_checksum: true, iban_checksum: true,
         reg_date_matches_bin: b && rd ? rd.getUTCFullYear() === b.year && rd.getUTCMonth() + 1 === b.month : null,
-        head_age: (K.iinInfo(val("head_iin")) || {}).age || null, seconds_on_form: Math.round((Date.now() - openedAt) / 1000)
+        head_age: (K.iinInfo(val("head_iin")) || {}).age || null, seconds_on_form: Math.round((Date.now() - openedAt) / 1000),
+        face: face.check
       },
       consent_pd: F("consent_pd").checked, consent_true: F("consent_true").checked, consent_rules: F("consent_rules").checked
     };
-    return { errs, row, files: { reg: files("doc_reg"), id: files("doc_id"), licence: files("doc_licence"), extra: files("doc_extra") } };
+    return { errs, row, files: { reg: files("doc_reg"), id: files("doc_id"), licence: files("doc_licence"), extra: files("doc_extra"), face: face.files } };
   }
 
   // database errors in plain words
@@ -285,6 +288,7 @@
       for (const f of files.id) await up("id", f);
       for (const f of files.licence) await up("licence", f);
       for (let i = 0; i < files.extra.length; i++) await up("extra", files.extra[i], i);
+      for (const x of files.face) await up(x.kind, x.file);
       msg(out, "Отправляю заявку…");
       row.docs = docs;
       row.applicant_email = user.email;

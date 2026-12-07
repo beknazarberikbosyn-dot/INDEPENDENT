@@ -20,7 +20,8 @@
   const RESP = { "30m": "до 30 минут", "2h": "до 2 часов", day: "в тот же день", next: "на следующий день" };
   const CARE = { callback: "перезвонит и подтвердит голосом", slow: "говорит медленно, повторяет", kk: "на казахском", relative: "оплата от родственника", door: "занесёт в квартиру", cash: "наличные" };
   const LANG = { kk: "қазақша", ru: "русский", en: "English" };
-  const DOC = { reg: "Регистрация", id: "Удостоверение", licence: "Лицензия", extra: "Доп. файл", reply: "Файл из ответа" };
+  const DOC = { reg: "Регистрация", id: "Удостоверение", licence: "Лицензия", extra: "Доп. файл", reply: "Файл из ответа", face_id: "Лицо с удостоверения", face_selfie: "Селфи для сверки" };
+  const isFace = (d) => /^face_/.test(d.kind || "");
   // ОКЭД sections that fit each category (first two digits)
   const OKED_FIT = { grocery: ["47", "46", "56", "53"], pharmacy: ["47", "21", "46"], plumber: ["43"], electric: ["43", "33"], cleaning: ["81"], handy: ["43", "95", "33"],
     appliance: ["95", "33"], medical: ["86"], care: ["88", "87", "86"], beauty: ["96"], transport: ["49", "53"] };
@@ -83,6 +84,12 @@
     if (ans.discount) s += 2;
     if ((a.languages || []).includes("kk")) s += 2;
     if (a.website || ans.reviews) s += 3;
+    // demo face check: a hint for the administrator, not proof — it does not change the score
+    const fc = (a.self_check || {}).face || { status: "not_done" };
+    const pct = fc.similarity != null ? ` · сходство ${Math.round(fc.similarity * 100)}%` : "";
+    if (fc.status === "match") add(true, "Сверка лица (демо): совпадает с удостоверением", (fc.blink ? "моргнул(а) в камеру" : "") + pct);
+    else if (fc.status === "no_match") add(false, "Сверка лица (демо): не похоже на удостоверение", "сравните фото сами" + pct, true);
+    else add(false, fc.status === "skipped" ? "Сверка лица пропущена заявителем" : "Сверку лица не проходили", "сравните удостоверение с данными вручную", true);
     const secs = (a.self_check || {}).seconds_on_form;
     if (secs != null && secs < 180) add(false, "Форма заполнена очень быстро", `${Math.round(secs / 60)} мин`, true);
     return { checks: out, score: Math.max(0, Math.min(100, s)) };
@@ -136,7 +143,8 @@
       </div>
 
       <h3 class="ad-sec">Документы</h3>
-      <div class="ad-docs" id="adDocs">${(a.docs || []).length ? (a.docs || []).map((x, i) => `<a href="#" data-doc="${i}">${esc(DOC[x.kind] || x.kind)}: ${esc(x.name)} (${Math.round((x.size || 0) / 1024)} КБ)</a>`).join("") : "нет файлов"}</div>
+      <div class="ad-docs" id="adDocs">${(a.docs || []).some((x) => !isFace(x)) ? (a.docs || []).map((x, i) => isFace(x) ? "" : `<a href="#" data-doc="${i}">${esc(DOC[x.kind] || x.kind)}: ${esc(x.name)} (${Math.round((x.size || 0) / 1024)} КБ)</a>`).join("") : "нет файлов"}</div>
+      ${faceBlock(a)}
 
       <h3 class="ad-sec">Организация</h3>
       ${kv([["Форма", a.legal_form === "ip" ? "ИП" : "ТОО"], [a.legal_form === "ip" ? "ИИН" : "БИН", a.bin], ["Дата регистрации", day(a.reg_date)], ["ОКЭД", a.oked + (a.extra_oked ? " · доп.: " + a.extra_oked : "")],
@@ -181,10 +189,43 @@
       window.open(r.data.signedUrl, "_blank", "noopener");
     }));
     $$("[data-act]", d).forEach((b) => b.addEventListener("click", () => act(a.id, b.dataset.act)));
+    showFaces(a);
     const ev = await sb.from("application_events").select("*").eq("application_id", a.id).order("at");
     const EV = { submitted: "Заявка подана", status: "Статус", reply: "Ответ заявителя", withdrawn: "Отозвана заявителем" };
     $("#adEvents").innerHTML = ev.error ? `<li>${esc(ev.error.message)}</li>` : ev.data.map((x) => `<li><small>${time(x.at)} · ${esc(x.actor_email || "")}</small>
       <b>${esc(EV[x.kind] || x.kind)}${x.kind === "status" ? ": " + esc(STATUS[x.status] || x.status) : ""}</b>${x.message ? `<p>${esc(x.message)}</p>` : ""}</li>`).join("");
+  }
+
+  /* ---------- demo face check: the two face crops side by side ---------- */
+  function faceBlock(a) {
+    const fc = (a.self_check || {}).face;
+    const faces = (a.docs || []).filter(isFace);
+    if (!fc && !faces.length) return "";
+    const st = { match: "совпадает", no_match: "не похоже", skipped: "пропущена", not_done: "не проходили" }[(fc || {}).status] || "—";
+    return `<h3 class="ad-sec">Сверка лица <span class="pt-badge">демо</span></h3>
+      <p class="pt-help">Результат: <b>${esc(st)}</b>${fc && fc.similarity != null ? ` · сходство ${Math.round(fc.similarity * 100)}%` : ""}${fc && fc.blink ? " · моргание в камеру ✓" : ""}.
+        Сверка считалась в браузере заявителя, её можно подделать — сравните фото сами.</p>
+      ${faces.length ? `<div class="ad-faces">${faces.map((x) => `<figure><img alt="" data-face="${esc(x.path)}"><figcaption>${esc(DOC[x.kind])}</figcaption></figure>`).join("")}</div>
+      <button type="button" class="pt-link" id="adFaceDel">Удалить фото лица</button> <small class="pt-msg" id="adFaceMsg"></small>` : ""}`;
+  }
+  const gone = () => Object.assign(document.createElement("span"), { className: "ad-face-gone", textContent: "фото удалено" });
+  async function showFaces(a) {
+    for (const img of $$("[data-face]")) {
+      const r = await sb.storage.from("partner-docs").createSignedUrl(img.dataset.face, 300);
+      if (r.error) img.replaceWith(gone()); else img.src = r.data.signedUrl;
+    }
+    const del = $("#adFaceDel");
+    if (del) del.addEventListener("click", async () => { if (confirm("Удалить фото лица этой заявки?")) await deleteFaces(a, $("#adFaceMsg")); });
+  }
+  // the applicant's consent says the face photos are deleted after the decision
+  async function deleteFaces(a, out) {
+    const paths = (a.docs || []).filter(isFace).map((x) => x.path);
+    if (!paths.length) return true;
+    const r = await sb.storage.from("partner-docs").remove(paths);
+    const ok = !r.error && (r.data || []).length === paths.length;
+    if (out) { out.className = "pt-msg" + (ok ? "" : " bad"); out.textContent = ok ? "Фото лица удалены." : "Не удалось удалить фото лица: в Supabase нет правила на удаление (см. supabase/schema.sql)."; }
+    if (ok) $$("[data-face]").forEach((img) => img.replaceWith(gone()));
+    return ok;
   }
 
   async function act(id, status) {
@@ -196,7 +237,8 @@
     if (r.error) { out.className = "pt-msg bad"; out.textContent = r.error.message; return; }
     const i = apps.findIndex((x) => x.id === id);
     apps[i] = r.data;
-    open(id);
+    await open(id);
+    if (status === "approved" || status === "rejected") await deleteFaces(r.data, $("#adFaceMsg") || $("#adActMsg"));
   }
 
   /* ---------- sign in ---------- */

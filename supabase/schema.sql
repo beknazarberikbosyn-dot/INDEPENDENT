@@ -350,6 +350,12 @@ drop policy if exists "partner docs: own or admin" on storage.objects;
 create policy "partner docs: own or admin" on storage.objects for select to authenticated
   using (bucket_id = 'partner-docs' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
 
+-- demo face check (facecheck.js): the applicant agrees that the two face crops are deleted after the decision;
+-- only an admin may delete them, and only these files (name starts with "face_")
+drop policy if exists "partner docs: admin deletes face photos" on storage.objects;
+create policy "partner docs: admin deletes face photos" on storage.objects for delete to authenticated
+  using (bucket_id = 'partner-docs' and public.is_admin() and storage.filename(name) like 'face\_%');
+
 -- =====================================================================
 -- After the first admin has signed in once on admin.html, make them an admin
 -- (replace the e-mail):

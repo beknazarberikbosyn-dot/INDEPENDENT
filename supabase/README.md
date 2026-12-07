@@ -59,6 +59,19 @@ changed form in the browser cannot store bad data:
 5. Approved partners are returned by `select * from approved_partners('almaty')`.
    This list can later be used by the assistant to send orders to partners.
 
+## Face check (demo): deleting the face photos
+
+`partner.html` can attach two small face photos to an application (the demo face check, see `facecheck.js`).
+The applicant agrees that they are deleted after the decision: `admin.html` deletes them after «Одобрить» / «Отклонить»
+or with «Удалить фото лица». For that the database needs one more rule (already in `schema.sql`; if your project
+was set up before, run only this in **SQL Editor**):
+
+```sql
+drop policy if exists "partner docs: admin deletes face photos" on storage.objects;
+create policy "partner docs: admin deletes face photos" on storage.objects for delete to authenticated
+  using (bucket_id = 'partner-docs' and public.is_admin() and storage.filename(name) like 'face\_%');
+```
+
 ## Limits of the free plan
 
 - Supabase sends only a few e-mails per hour with its own mail server.

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="partner.css?v=202612041200" />
+  <link rel="stylesheet" href="partner.css?v=202612071200" />
 </head>
 <body class="pt">
   <header class="pt-top">
@@ -193,6 +193,41 @@
           <label class="pt-doc" data-licence><span>Лицензия (талон из elicense.kz)</span><input type="file" name="doc_licence" accept=".pdf,.jpg,.jpeg,.png" /><small>для аптек и медицины — обязательно</small></label>
           <label class="pt-doc"><span>Справки о несудимости сотрудников, сертификаты, фото работ</span><input type="file" name="doc_extra" accept=".pdf,.jpg,.jpeg,.png" multiple /><small>необязательно, до 5 файлов</small></label>
         </div>
+
+        <!-- Face check (demo): runs in the browser, see facecheck.js -->
+        <div class="pt-fcheck" id="ptFace">
+          <h3>Сверка лица руководителя <span class="pt-badge">демо</span></h3>
+          <p class="pt-help">Сравним лицо на удостоверении с селфи с камеры, чтобы убедиться, что заявку подаёт сам руководитель. Сверка идёт на вашем устройстве: в заявку попадут только два фото лица и процент сходства. Это подсказка для администрации, решение принимает человек.</p>
+          <ol class="pt-face-steps">
+            <li>
+              <b>Фото лица на удостоверении</b>
+              <span class="pt-help">Если вы приложили удостоверение фотографией (JPG/PNG), лицо возьмём оттуда. Если PDF — сфотографируйте лицевую сторону: положите на стол, без вспышки.</span>
+              <div class="pt-face-id">
+                <img id="ptFaceIdImg" alt="Лицо с удостоверения" hidden />
+                <div class="pt-row">
+                  <label class="pt-btn ghost pt-file"><input type="file" id="ptFaceIdCam" accept="image/jpeg,image/png" capture="environment" />Сфотографировать удостоверение</label>
+                  <label class="pt-btn ghost pt-file"><input type="file" id="ptFaceIdFile" accept="image/jpeg,image/png" />Выбрать фото</label>
+                </div>
+              </div>
+              <small class="pt-note" id="ptFaceIdInfo" aria-live="polite"></small>
+            </li>
+            <li>
+              <label class="pt-check"><input type="checkbox" id="ptFaceConsent" /> <span>Согласен(на) на обработку фото моего лица для сверки с удостоверением в соответствии с Законом РК «О персональных данных и их защите». Фото лица хранятся вместе с заявкой и удаляются после решения по ней. Сверка — демо-версия.</span></label>
+            </li>
+            <li>
+              <b>Селфи с камеры</b>
+              <span class="pt-help">Камера включится на этой странице. Поместите лицо в овал и моргните — так видно, что перед камерой живой человек.</span>
+              <button type="button" class="pt-btn alt" id="ptFaceGo" disabled>Пройти сверку</button>
+              <div class="pt-cam" id="ptFaceCam" hidden>
+                <div class="pt-cam-view"><video id="ptFaceVideo" playsinline muted autoplay></video><i class="pt-oval" aria-hidden="true"></i></div>
+                <p class="pt-note" id="ptFaceTip" aria-live="polite"></p>
+                <button type="button" class="pt-link" id="ptFaceStop">Выключить камеру</button>
+              </div>
+            </li>
+          </ol>
+          <div class="pt-face-result" id="ptFaceResult" aria-live="polite" hidden></div>
+          <button type="button" class="pt-link" id="ptFaceSkip">Пропустить сверку — проверит администратор</button>
+        </div>
       </section>
 
       <!-- 7. Consents & send -->
@@ -217,7 +252,6 @@
   </main>
 
   <footer class="pt-foot">
-    <span>INDEPENDENT · Órleu Hack 2026</span>
     <a href="admin.html">Вход для администрации</a>
   </footer>
 
@@ -225,6 +259,7 @@
   <script src="supabase-config.js?v=202612052300"></script>
   <script src="cities.js?v=202612041200"></script>
   <script src="kzid.js?v=202612041200"></script>
-  <script src="partner.js?v=202612041200"></script>
+  <script src="facecheck.js?v=202612071200"></script>
+  <script src="partner.js?v=202612071200"></script>
 </body>
 </html>
