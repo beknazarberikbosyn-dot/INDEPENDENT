@@ -1,0 +1,16 @@
+{
+  "name": "INDEPENDENT — голосовой помощник",
+  "short_name": "INDEPENDENT",
+  "description": "Голосовой помощник на казахском и русском: такси, продукты, маршрут и услуги одной фразой.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f3a34",
+  "theme_color": "#0f3a34",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

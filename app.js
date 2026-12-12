@@ -48,6 +48,11 @@
     services: { kind: "plumber", status: "draft", quote: null }
   };
   const save = () => { store.set("settings", state.settings); store.set("log", state.log.slice(0, 30)); };
+  // «Посмотреть на примере» is a look around for this visit, not a registration: a reload keeps it,
+  // but a new visit (another tab, the browser reopened) starts with the registration again
+  let demoVisit = false;
+  try { demoVisit = sessionStorage.getItem("ind2.demo") === "1"; } catch (e) { /* private mode */ }
+  if (state.settings.profile && state.settings.profile.demo && !demoVisit) { delete state.settings.profile; save(); }
   // an approval request lives only while the page is open: after a reload the order itself is gone
   state.log.forEach((x) => { if (x.kind === "approval" && x.status === "pending") x.status = "cancelled"; });
 
@@ -1910,7 +1915,7 @@
      [L("Кто заполнил", "Кім толтырды"), who]]
       .forEach(([a, b]) => sum.append(el("div", "row", `<div class="row-txt"><small>${esc(a)}</small><b>${esc(b)}</b></div>`)));
     if (pf.demo) sum.append(el("p", "pf-demo-note", esc(L("Сейчас стоят демо-данные. Заполните свои — это займёт минуту.", "Қазір демо-деректер тұр. Өзіңіздікін толтырыңыз — бір минут."))));
-    sum.append(btn("pill-btn", L("Изменить данные", "Деректерді өзгерту"), () => go("profile")));
+    sum.append(btn("pill-btn", pf.demo ? L("Зарегистрироваться", "Тіркелу") : L("Изменить данные", "Деректерді өзгерту"), () => go("profile")));
     const st = state.settings;
     const cl = $("#famContacts");
     cl.innerHTML = "";
@@ -2106,6 +2111,8 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#cityOverlay").hidden) closeCityPicker(); });
 
   function render() {
+    // first visit: registration comes first, without the menu or «Назад»
+    document.body.classList.toggle("is-onboarding", state.screen === "profile" && !state.settings.profile);
     renderHome();
     ({ taxi: renderTaxi, food: renderFood, route: renderRoute, services: renderServices, family: renderFamily, profile: renderProfile }[state.screen] || (() => {}))();
     renderCity();
@@ -2387,7 +2394,8 @@
      ========================================================== */
   const PF_STEPS = 5;
   let pfStep = 0, pfDraft = null;
-  const onboarding = () => !state.settings.profile;
+  const registered = () => !!state.settings.profile && !state.settings.profile.demo;
+  const onboarding = () => !registered();
   const pfForm = $("#pfForm");
   const fld = (n) => pfForm.elements[n];
   const pfRole = () => (pfDraft && pfDraft.role) || "self";
@@ -2405,9 +2413,9 @@
     if (cv) cs.value = cv;
   }
   function pfLoad() {
-    const pf = state.settings.profile || Object.assign({}, DEMO_PROFILE, { role: null, name: "", home: "", flat: "", demo: false, lang: state.lang, city: state.settings.city,
+    const pf = registered() ? state.settings.profile : Object.assign({}, DEMO_PROFILE, { role: null, name: "", home: "", flat: "", demo: false, lang: state.lang, city: state.settings.city,
       contacts: [{ name: "", rel: "daughter", phone: "", addr: "" }, { name: "", rel: "son", phone: "" }] });
-    const role = pf.role || (state.settings.profile ? "self" : null);
+    const role = pf.role || (registered() ? "self" : null);
     fillRelSelects();
     fld("name").value = pf.name || "";
     $("#pfCity").value = pf.city || state.settings.city;
@@ -2483,7 +2491,16 @@
     if (cityChanged) setCity(data.city, { silent: true }); else cityTexts(st.city);
     save(); applyLang();
     rebuildRoutes();
+    if (!data.demo) keepData();
   }
+  // The profile lives only on this phone: ask the browser not to wipe it when space runs low
+  // (Chrome grants it silently for a site the person uses or installed; Safari 17+ too)
+  function keepData() {
+    const s = navigator.storage;
+    if (!s || !s.persist || !s.persisted) return;
+    s.persisted().then((ok) => ok || s.persist()).catch(() => { /* not supported */ });
+  }
+  if (registered()) keepData();
   // texts of the wizard depend on who fills it in
   function pfTexts(role, ob) {
     const self = role === "self";
@@ -2533,7 +2550,6 @@
     $("#pfDemo").hidden = !ob;
     $$("[data-pf-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pfLang === pfDraft.lang)));
     renderPfPhoto();
-    document.body.classList.toggle("is-onboarding", ob);
   }
   $$("[data-pf-lang]").forEach((b) => b.addEventListener("click", () => {
     pfDraft.lang = b.dataset.pfLang;
@@ -2581,6 +2597,7 @@
     go("home");
   });
   $("#pfDemo").addEventListener("click", () => {
+    try { sessionStorage.setItem("ind2.demo", "1"); } catch (e) { /* private mode */ }
     pfSave(Object.assign({}, DEMO_PROFILE, { lang: state.lang, city: state.settings.city, contacts: DEMO_PROFILE.contacts.map((c) => Object.assign({}, c)) }));
     pfDraft = null; pfStep = 0; go("home");
   });
@@ -2662,7 +2679,7 @@
      Init
      ========================================================== */
   applyLang();
-  show(onboarding() ? "profile" : (location.hash.slice(1) || "home"));
+  show(!state.settings.profile ? "profile" : (location.hash.slice(1) || "home"));
   cycleHints();
   if (reduceMotion) drawRays(0); else requestAnimationFrame(rayLoop);
   // fetch the map library in the background, so the taxi / route maps open instantly
